@@ -35,6 +35,7 @@ import (
 	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/keyclerk"
 	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
 	"relikey/agent/pkg/events"
 	"relikey/agent/pkg/fleetproto"
 )
@@ -88,6 +89,12 @@ type Agent struct {
 	// Governed loads the bastion roles only leases grant, read every tick (apply.ParseGoverned); an unmanaged account
 	// holding one is reported, never changed (full-stack run 2, finding 8). Nil leaves unmanaged accounts unchecked.
 	Governed func() (map[string]bool, error)
+	// UnlockDir and UnlockSetup turn on phoned unlock (decision 0030): the state directory the commands share, and
+	// this node's unlock settings for a state. Nil: no phoned unlock.
+	UnlockDir   string
+	UnlockSetup func(st *unlock.State) (unlock.Params, error)
+	// unlockJudge replaces unlock.CeilingJudge in tests: the ceiling denies kind unlock until edge protocol 1.7.
+	unlockJudge func(ceiling string) func(person, target, role string, minutes int) error
 	// Events receives the monitoring events (decision 0025: CloudEvents with OCSF data, the platform's alert-event
 	// fields), one JSON line per Write, chained and sequenced (point 2; events.Chain); nil emits nothing.
 	Events io.Writer
@@ -713,6 +720,7 @@ func (a *Agent) reconcile(ctx context.Context) {
 	a.st.Ticks++
 	rec := a.Store.Get()
 	l, now, why := a.live(rec)
+	l.visits = append(l.visits, a.unlockVisits(rec)...)
 	l.leases = a.withEmails(ctx, l.leases)
 	leases := l.leases
 	desired := apply.FromLive(l.leases, l.visits)

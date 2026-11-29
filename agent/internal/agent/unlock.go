@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+package agent
+
+import (
+	"relikey/agent/internal/kcedge"
+	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
+	"relikey/agent/pkg/events"
+)
+
+// unlockVisits is the tick's part of phoned unlock (decision 0030): it records the ceiling of the last verified bundle
+// for the commands, ends what ran out, judges every live grant against that ceiling again, and moves the commands'
+// events into the chain (the tick is the chain's only writer). A grant applies after a reboot's "nothing live" or an
+// expired bundle, never on an ended edge or a node that never verified a bundle; a reboot itself ends every grant.
+func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
+	if a.UnlockSetup == nil || a.UnlockDir == "" {
+		return nil
+	}
+	usable := rec.Bundle != nil && !rec.Ended
+	var out []kcedge.VisitLease
+	err := unlock.Update(a.UnlockDir, func(st *unlock.State) error {
+		st.Ceiling = ""
+		if usable {
+			if doc, err := kcedge.Ceiling(*rec.Bundle, a.Pins); err == nil && doc != nil {
+				st.Ceiling = string(kcedge.Encode(doc))
+			}
+		}
+		p, err := a.UnlockSetup(st)
+		if err != nil {
+			return err
+		}
+		unlock.Prune(st, a.Clock, p)
+		if usable && st.Ceiling != "" {
+			judgeFor := unlock.CeilingJudge
+			if a.unlockJudge != nil {
+				judgeFor = a.unlockJudge
+			}
+			judge := judgeFor(st.Ceiling)
+			for _, g := range unlock.Live(st, a.Clock) {
+				if err := judge(g.Person, g.Target, g.Role, g.Minutes); err != nil {
+					a.Log.Warn("phoned unlock: the ceiling refuses a live grant; it is not applied", "account", g.Account, "why", err)
+					continue
+				}
+				out = append(out, unlock.VisitLeases([]unlock.Grant{g}, a.Clock)...)
+			}
+		}
+		for _, e := range st.Events {
+			a.emitUnlock(e)
+		}
+		st.Events = nil
+		return nil
+	})
+	if err != nil {
+		a.Log.Warn("phoned unlock: its state was not read; no unlock grant applies this tick", "err", err)
+		return nil
+	}
+	return out
+}
+
+// emitUnlock writes one phoned-unlock record into the chain: never the code.
+func (a *Agent) emitUnlock(e unlock.Event) {
+	outcome, severity := events.Success, events.Info
+	switch e.Kind {
+	case "refused":
+		outcome, severity = events.Failure, events.Warning
+	case "locked_out":
+		outcome, severity = events.Failure, events.Critical
+	case "granted":
+		severity = events.Warning // access outside the core's live grants: the officer reviews each
+	}
+	name, category := ocsfClass(ocsfUserAccess)
+	a.emit("relikey.unlock."+e.Kind+".v1", "edge:"+a.Pins.Edge+"/unlock", outcome, severity, e.Kind,
+		map[string]any{"class_uid": ocsfUserAccess, "category_uid": category, "class_name": name, "activity_id": 99,
+			"severity_id": 1, "metadata": metadata(),
+			"unmapped": map[string]any{"relikey": map[string]any{"unlock": e}}})
+}

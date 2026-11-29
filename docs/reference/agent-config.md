@@ -32,6 +32,15 @@ The edge agent's configuration (`relikey-agent run -config /etc/relikey/agent.js
 | `bastion.governed_roles_file` | string | Optional. A SCIM list of the roles only leases grant (deploy/edge/targets.py writes it from the edge's targets file): an account the agent does not manage holding one is reported in the drift, never changed. Read every tick; absent, unmanaged accounts are not checked (full-stack run 2, finding 8). |
 | `fleet` | object | Optional: ReliKey's fleet service (decision 0026). The agent sends its signed report to url/fleet/v1/report every pull interval; url must be the clerk's own scheme and host (the front's edge-facing name), so the same pinned, hybrid-only client carries it. Absent: no reports. |
 | `fleet.url` | string | Optional. https on the clerk's own host: the fleet service's report route, behind the front (decision 0026). |
+| `unlock` | object | Optional: phoned unlock (decision 0030, contract C-08). Off unless key_file and desk_key are set. Every unlock is refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge protocol 1.7). |
+| `unlock.key_file` | string | This node's software unlock key (relikey-agent unlock-keygen), mode 0600, owned by the agent's user. |
+| `unlock.desk_key` | string | The desk's unlock key from GET /edge-key (unlock_format kc-unlock-v2), pinned at enrolment. |
+| `unlock.max_minutes` | integer | The longest grant in minutes, 1 to 1440 (default 60); KeyClerk's unlock_max_minutes bounds the code too. |
+| `unlock.challenge_minutes` | integer | How long a challenge waits for its code, 10 to 30 minutes (default 15). |
+| `unlock.wrong_per_hour` | integer | Wrong codes an hour per entry before the lock-out, 1 to 10 (default 5). |
+| `unlock.lockout_minutes` | integer | The lock-out after too many wrong codes, in minutes, at least 10 (default 30). |
+| `unlock.require_pin` | string | Whether the presence proof needs the security key's PIN as well as a touch (default true). |
+| `unlock.self_service` | boolean | The forced-command self-service account (decision 0030 point 3); off by default. |
 | `metrics_dir` | string | Optional. A directory the agent also writes its metrics to, as relikey-agent.prom (mode 0644, replaced atomically), for a collector such as node_exporter's textfile collector that must not read state_dir. The agent serves nothing; a missing or unwritable directory is reported in the status and the log, never stops the agent. |
 | `tick_seconds` | integer | How often the agent reconciles the bastion with the live leases, in seconds (default 15). |
 | `pull_seconds` | integer | How often the agent pulls a bundle from the desk, in seconds (default 60). |

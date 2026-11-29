@@ -39,6 +39,8 @@ type Params struct {
 	ChallengesPerHour int               // per node; default 10, at most 10
 	RequirePIN        bool
 	Secret            func() ([]byte, error) // the kc-unlock-v2 secret (kcedge.UnlockSecret)
+	// Judge asks the officer's ceiling about one grant (kind unlock); nil refuses every grant (decision 0030 point 1).
+	Judge func(person, target, role string, minutes int) error
 }
 
 func (p Params) withDefaults() Params {
@@ -58,6 +60,16 @@ func (p Params) withDefaults() Params {
 		p.Lockout = 30 * time.Minute
 	}
 	return p
+}
+
+func (p Params) judge(person, target, role string, minutes int) error {
+	if p.Judge == nil {
+		return fmt.Errorf("no ceiling to judge the unlock: the agent has not verified a bundle with a ceiling yet")
+	}
+	if err := p.Judge(person, target, role, minutes); err != nil {
+		return fmt.Errorf("the edge's ceiling refuses this unlock: %w", err)
+	}
+	return nil
 }
 
 // Check refuses settings looser than the floors: a site may tighten them, never loosen them.
@@ -153,6 +165,9 @@ type State struct {
 	Wrong   map[string][]Mark `json:"wrong"`   // entry -> wrong codes
 	Lockout map[string]Mark   `json:"lockout"` // entry -> when the lock-out began
 	Events  []Event           `json:"events"`
+	// Ceiling is the officer's sealed ceiling of the last verified bundle as the tick saw it (canonical JSON), so the
+	// commands judge a challenge as the tick judges a grant.
+	Ceiling string `json:"ceiling,omitempty"`
 }
 
 var anchor = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}:[^|\x00-\x1f\x7f]{1,200}$`)
@@ -171,11 +186,15 @@ func NewChallenge(st *State, c clock.Clock, p Params, rnd io.Reader, entry, pers
 	if !anchor.MatchString(person) {
 		return nil, fmt.Errorf("the person is their anchor as KeyClerk names them (scheme:value, for example op:...), not %q", person)
 	}
-	if _, ok := p.Targets[target]; !ok {
-		return nil, fmt.Errorf("%s is not a target this edge's ceiling allows a visit to: no unlock for it", target)
+	role, ok := p.Targets[target]
+	if !ok {
+		return nil, fmt.Errorf("%s is not one of this edge's targets (deploy/edge/targets.py records them)", target)
 	}
 	if minutes < 1 || minutes > p.MaxMinutes {
 		return nil, fmt.Errorf("minutes: 1 to %d on this edge", p.MaxMinutes)
+	}
+	if err := p.judge(person, target, role, minutes); err != nil {
+		return nil, err
 	}
 	k, err := ParseKey(keyLine)
 	if err != nil {
@@ -251,6 +270,9 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 	}
 	if minutes < 1 || minutes > ch.Minutes {
 		return nil, fmt.Errorf("minutes: 1 to %d, what the challenge asked for", ch.Minutes)
+	}
+	if err := p.judge(ch.Person, ch.Target, p.Targets[ch.Target], minutes); err != nil {
+		return nil, err
 	}
 	secret, err := p.Secret()
 	if err != nil {
@@ -385,6 +407,14 @@ func (st *State) countWrong(c clock.Clock, entry string) int {
 		}
 	}
 	return n
+}
+
+// Challenge returns the pending challenge for a nonce (spaces and case ignored), or nil.
+func (st *State) Challenge(nonce string) *Challenge {
+	if i := st.find(nonce); i >= 0 {
+		return &st.Pending[i]
+	}
+	return nil
 }
 
 func (st *State) find(nonce string) int {

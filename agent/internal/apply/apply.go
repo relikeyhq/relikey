@@ -56,8 +56,8 @@ type DesiredUser struct {
 }
 
 // VisitKeyTypes are the key types a visit lease may install: hardware-held keys
-// (C-06; sk-ssh-ed25519 once U-01 lands) and ed25519.
-var VisitKeyTypes = []string{"sk-ssh-ed25519@openssh.com", "ssh-ed25519"}
+// (C-06; both security-key types a phoned unlock takes, decision 0030) and ed25519.
+var VisitKeyTypes = []string{"sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-ed25519"}
 
 // FromLeases builds the desired state from leases alone.
 func FromLeases(leases []kcedge.Lease) Desired { return FromLive(leases, nil) }

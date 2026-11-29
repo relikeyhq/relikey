@@ -44,6 +44,7 @@ import (
 	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/keyclerk"
 	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
 	"relikey/agent/internal/warpgate"
 	"relikey/agent/pkg/fleetproto"
 )
@@ -123,6 +124,26 @@ type Config struct {
 		// Optional. https on the clerk's own host: the fleet service's report route, behind the front (decision 0026).
 		URL string `json:"url"`
 	} `json:"fleet"`
+	// Optional: phoned unlock (decision 0030, contract C-08). Off unless key_file and desk_key are set. Every unlock is
+	// refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge protocol 1.7).
+	Unlock struct {
+		// This node's software unlock key (relikey-agent unlock-keygen), mode 0600, owned by the agent's user.
+		KeyFile string `json:"key_file"`
+		// The desk's unlock key from GET /edge-key (unlock_format kc-unlock-v2), pinned at enrolment.
+		DeskKey string `json:"desk_key"`
+		// The longest grant in minutes, 1 to 1440 (default 60); KeyClerk's unlock_max_minutes bounds the code too.
+		MaxMinutes int `json:"max_minutes"`
+		// How long a challenge waits for its code, 10 to 30 minutes (default 15).
+		ChallengeMinutes int `json:"challenge_minutes"`
+		// Wrong codes an hour per entry before the lock-out, 1 to 10 (default 5).
+		WrongPerHour int `json:"wrong_per_hour"`
+		// The lock-out after too many wrong codes, in minutes, at least 10 (default 30).
+		LockoutMinutes int `json:"lockout_minutes"`
+		// Whether the presence proof needs the security key's PIN as well as a touch (default true).
+		RequirePIN *bool `json:"require_pin"`
+		// The forced-command self-service account (decision 0030 point 3); off by default.
+		SelfService bool `json:"self_service"`
+	} `json:"unlock"`
 	// Optional. A directory the agent also writes its metrics to, as relikey-agent.prom (mode 0644, replaced
 	// atomically), for a collector such as node_exporter's textfile collector that must not read state_dir. The agent
 	// serves nothing; a missing or unwritable directory is reported in the status and the log, never stops the agent.
@@ -164,6 +185,16 @@ func main() {
 		err = unlockKeygen(args)
 	case "unlock-code":
 		err = unlockCode(args)
+	case "unlock-challenge":
+		err = unlockChallenge(args)
+	case "unlock-prove":
+		err = unlockProve(args)
+	case "unlock":
+		err = unlockGrant(args)
+	case "unlock-cancel":
+		err = unlockCancel(args)
+	case "unlock-status":
+		err = unlockStatus(args)
 	case "targets":
 		err = targets(args)
 
@@ -181,7 +212,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|targets|keygen|pin|statement|cosign|unlock-keygen|unlock-code|promote|version [flags]")
+	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|targets|keygen|pin|statement|cosign|unlock-keygen|unlock-code|unlock-challenge|unlock-prove|unlock|unlock-cancel|unlock-status|promote|version [flags]")
 	os.Exit(2)
 }
 
@@ -409,7 +440,11 @@ func run(args []string, once bool) error {
 		Tick: time.Duration(c.TickSeconds) * time.Second, Pull: time.Duration(c.PullSeconds) * time.Second,
 		Grace: time.Duration(c.GraceSeconds) * time.Second, Wait: wait, MetricsDir: c.MetricsDir,
 	}
-	a.Events = os.Stdout // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
+	a.Events = os.Stdout        // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
+	if c.Unlock.KeyFile != "" { // phoned unlock (decision 0030): the commands and the tick share the state directory
+		a.UnlockDir = c.StateDir
+		a.UnlockSetup = func(st *unlock.State) (unlock.Params, error) { return unlockSetup(c, st) }
+	}
 	if c.Fleet.URL != "" {
 		fu, ferr := url.Parse(c.Fleet.URL)
 		cu, _ := url.Parse(c.Clerk.URL)

@@ -81,7 +81,12 @@ func save(dir string, st *State) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, FileName+".tmp")
+	return atomicWrite(dir, FileName, b)
+}
+
+// atomicWrite writes name in dir: a temp file, fsync, rename, fsync of the directory.
+func atomicWrite(dir, name string, b []byte) error {
+	tmp := filepath.Join(dir, name+".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -97,7 +102,7 @@ func save(dir string, st *State) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, FileName)); err != nil {
+	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
 		return err
 	}
 	if runtime.GOOS == "windows" { // directories cannot be fsynced there (development only)

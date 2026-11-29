@@ -56,6 +56,11 @@ func CeilingDecision(ceiling Object, e CeilingEntry) (allow bool, refusals []str
 	if e.Kind == "visit" && (profile != "assured" || e.AttestedProfile != "assured") {
 		add("visit leases need an assured edge, by its ceiling and its attestation")
 	}
+	// A phoned unlock (ReliKey decision 0030) is its own kind: the officer's ceiling bounds it with unlock rules that
+	// KeyClerk adds with edge protocol 1.7 (KeyClerk 0.30.0). A ceiling without them denies every unlock.
+	if e.Kind == "unlock" {
+		add("the edge's ceiling has no unlock rules: phoned unlock waits for KeyClerk 0.30.0 (edge protocol 1.7)")
+	}
 	slices.Sort(refusals)
 	if refusals == nil {
 		refusals = []string{}
