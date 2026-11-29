@@ -10,7 +10,8 @@
   and edge protocol 1.6 section 10 (`kc-unlock-v2`). Contract C-08 (`model/contracts.yaml`); issue #27.
 - Waits for: KeyClerk 0.29.1 (a security patch, planned 2026-11-29): the desk and the checking signer check
   `key_fingerprint` against the person's enrolled hardware keys and the person's entitlement to the target (point 2),
-  with a conformance family `unlock_request`. Until ReliKey pins it, C-08 stays `needed`.
+  with a conformance family `unlock_request`; and the ceiling's `unlock` kind (point 1), in 0.29.1 or 0.30.0. Until
+  ReliKey pins both, C-08 stays `needed`.
 
 ## Context
 An edge that cannot reach the core keeps the leases it holds until they end, and grants nothing new (0006). A person
@@ -43,9 +44,11 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    the boot clock of the boot that granted it, from the code's entry for the code's minutes; a reboot ends it (the
    boot id changes), so no wall clock set back can stretch it. The tick applies it beside the bundle's visit leases
    whether or not anything else is live after a reboot or an expired bundle, never on an ended edge or a node that
-   never verified a bundle. It passes the last verified ceiling like any visit lease: a basic-profile edge, whose
-   ceiling allows no visit leases, refuses unlocks, and a target the ceiling does not name for visits is refused at
-   the challenge.
+   never verified a bundle. The last verified ceiling judges it as its own kind, `unlock` (person, the target's role,
+   the one target, hours, the attested profile), at the challenge and at every tick: not as a visit, which the
+   ceiling refuses on the basic profile every edge attests until TPM attestation (#146), and not as a lease, which a
+   phoned grant is not. KeyClerk adds the kind to ceiling.rego (point 10 f); a ceiling without unlock rules denies,
+   so until then every unlock is refused (maintainer, 2026-11-29).
 2. **The key is the person's enrolled hardware key, proved present.** The approver reads the key's fingerprint to
    KeyClerk, so the code binds exactly that key. KeyClerk must check that fingerprint against the person's enrolled
    hardware keys (`person_keys`, attested at enrolment) before it reads a code; ReliKey asks for it (point 10) and C-08
@@ -110,7 +113,8 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    nonce and the full fingerprint in the unlock's record (today 24 characters, no nonce). (c) An optional `unlocks`
    member in the edge report, so the desk matches each incident with its grant: {node, nonce, person, target,
    fingerprint, minutes, receipt, granted_at, ended_at}. (d) `unlock_max_minutes` in the
-   bundle, so the edge's local maximum follows the policy. (e) A reason field on the unlock form.
+   bundle, so the edge's local maximum follows the policy. (e) A reason field on the unlock form. (f) An `unlock` kind in ceiling.rego: the officer
+   allows phoned unlock per role and target with a cap, also on a basic edge; a ceiling without such rules denies.
 
 ## Consequences
 - C-08 moves to built when points 1 to 7 are in the agent with tests and the mutants for each guard, a lab walk
