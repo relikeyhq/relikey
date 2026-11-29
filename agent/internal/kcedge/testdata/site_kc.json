@@ -1,6 +1,6 @@
 {
  "format": "relikey-kc-site-v1",
- "source": "KeyClerk tests/conformance/edge.json, family site, next-0.29 cd37f50 (before the 0.29.0 tag; replaced by the tag's file when it is signed)",
+ "source": "KeyClerk tests/conformance/edge.json, family site, v0.29.0 (c611f71, the signed tag)",
  "note": "edge protocol 1.6, section 14: verify_site(sealed, site_key, edge, purpose, now): a provisional replacement is kc-edge-site-v1; a promotion is kc-edge-site-v2 with not_after, after at and at most 24 hours later, refused once now passes it",
  "cases": [
   {
