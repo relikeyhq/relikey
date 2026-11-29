@@ -77,8 +77,8 @@ phoned unlock. Built, in review or merged:
 The spare's side is built and tested; its takeover is walked in 0.5.0, once KeyClerk 0.30.0's desk can enrol a second
 node and the site key.
 
-Open: KeyClerk 0.29.1 pinned (its check of the key's fingerprint against the person's enrolled keys), then one walk of
-a fresh installation on the release candidate.
+KeyClerk 0.29.1 is pinned ([#221](https://github.com/relikeyhq/relikey/pull/221)). Open: one walk of a fresh installation
+on the release candidate.
 
 ## Then: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
 Break-glass first, then what a first pilot asks for: safe updates, a named person behind a shared legacy account, the
