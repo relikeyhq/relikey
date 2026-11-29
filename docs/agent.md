@@ -224,7 +224,9 @@ approve one short access over the phone (contract C-08). The site admin runs the
   for the approved minutes, on the boot clock: a reboot ends it. Three wrong codes drop a challenge; five an hour lock
   out unlock on that entry for 30 minutes. `unlock-status` lists pending challenges, grants and lock-outs;
   `unlock-cancel` drops a challenge.
-- Every step is an event in the chain (`relikey.unlock.*.v1`), never the code.
+- Every step is an event in the chain (`relikey.unlock.*.v1`), never the code. Where the bastion keeps account
+  descriptions (Warpgate does), an account made for one person (a phoned unlock or a visit lease) reads
+  `relikey-managed: ... | person: <anchor>`, so an auditor sees the person in the bastion too.
 - Set up in agent.json `unlock` (the node's unlock key and the desk's pinned unlock key, see the configuration
   reference); `deploy/edge/targets.py` records the targets and their roles.
 - **Refused for now:** the officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
