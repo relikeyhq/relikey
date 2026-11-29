@@ -1,8 +1,8 @@
 # 0029: Signed updates, first slice: a vendor TUF root, manual installs, an updater per edge profile
 
-- Status: proposed (draft 4, 2026-11-29), for the maintainer's acceptance. Draft 4 re-bases draft 3 (2026-11-07) on
-  0.5.0 and the code as it is, after a third adversarial review the same day and the maintainer's answers to its eight
-  questions.
+- Status: accepted (maintainer, 2026-11-29), draft 4. Draft 4 re-based draft 3 (2026-11-07) on 0.5.0 and the code
+  as it is, after a third adversarial review the same day and the maintainer's answers to its eight questions; the
+  maintainer reviewed it part by part and accepted it.
 - Date: 2026-11-06
 - Changes: 0026 points 2, 7, 8, 11 and 28 for this slice, as listed under Consequences: installs are manual until the
   fleet's director lands; the floor's definition and who may go below it; the updater per profile. Contract C-11:

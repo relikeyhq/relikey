@@ -119,11 +119,11 @@ Passkey-only sign-in by default; approvals are the approver's own fresh sign-in.
 ## C-11: Signed updates
 
 - Provider: mirror; consumer: host
-- Interface: a signed update manifest naming image digests; images pulled from the core's mirror (F-18)
-- Permission: an update-signing key separate from the lease-signing key; the edge pins its public key
+- Interface: TUF metadata and a release manifest naming every artefact by digest, from the core's mirror (F-18)
+- Permission: TUF roles apart from the lease key, an offline 2-of-3 root; the edge pins the update root's hash
 - Status: needed
 
-The edge applies only images whose digest the current manifest names and whose provenance (build attestation, SBOM) was verified at pin time; a manifest with a lower serial is refused; rollout is staged by edge group.
+The edge installs only a target its own verifier accepts from the pinned root, whose artefacts hash as named and whose provenance was verified and rebuilt at signing; never a lower serial or a revoked one, never below the floor without the root's threshold or the site operator; manual installs until the fleet's director (#33), which stages rollout by edge group; a failed gate restores the last release and its state (decision 0029).
 
 ## C-12: Recording backfill
 
