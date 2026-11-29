@@ -291,4 +291,5 @@ python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRA
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
 ```

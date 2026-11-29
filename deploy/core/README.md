@@ -5,7 +5,7 @@ The core is one pod of pinned upstream images plus KeyClerk, built from its tag:
 | Service | What | Listens on |
 |---|---|---|
 | `front` | Caddy 2.11.7: TLS, routing by host name; the only published ports | 443 (in the pod: 8443), host loopback 8444 |
-| `broker` | Keycloak 26.8.1, the broker (sign-in, passkeys, SCIM) | loopback 8080, management 9000 |
+| `broker` | Keycloak 26.8.2, the broker (sign-in, passkeys, SCIM) | loopback 8080, management 9000 |
 | `broker-db` | PostgreSQL 16.8, the broker's database | loopback 5432 |
 | `signer` | KeyClerk's checking signer: the only holder of the records key | a unix socket only the desk mounts |
 | `desk` | KeyClerk's desk and API: people, approvals, signed edge bundles | loopback 8091 |

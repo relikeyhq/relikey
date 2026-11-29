@@ -9,6 +9,8 @@ loopback with the bootstrap admin. Standard library only, so it runs in the KeyC
   "anchor" attribute behind SCIM externalId, so people are found by an immutable id while usernames stay human;
 - KeyClerk's writer (group membership only, through fine-grained admin permissions, SCIM audience) and reader
   (views users and groups, reads memberships), confidential, full scope off, secrets from install.py;
+- no offline tokens (an offline token outlives every sign-out), and the kc-admin-api scope on every client that calls
+  the admin API (Keycloak 26.8.2's audience check);
 - the desk's public client (PKCE S256, the anchor and the keyclerk-viewer role in its tokens, back-channel logout to
   the desk on loopback);
 - one client policy for every client: PKCE, no implicit grant, no password grant, no front-channel logout;
@@ -28,11 +30,12 @@ loopback with the bootstrap admin. Standard library only, so it runs in the KeyC
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
 
-Who signs in (stack attack 2026-10-25, C1): the full setup, setup-client, passkey, vendor-link and fleet-grant act as
-the bootstrap admin (the realm's flows and its people); edge, vendor and fleet act as the realm's own setup client
-(relikey-setup: clients and identity providers in this realm only, nothing over people, login flows or the master
-realm), so the bootstrap admin can be removed once the realm is set up.
+Who signs in (stack attack 2026-10-25, C1): the full setup, setup-client, upgrade, passkey, vendor-link and
+fleet-grant act as the bootstrap admin (the realm's flows and its people); edge, vendor and fleet act as the realm's
+own setup client (relikey-setup: clients and identity providers in this realm only, nothing over people, login flows
+or the master realm), so the bootstrap admin can be removed once the realm is set up.
 """
 import json
 import os
@@ -55,6 +58,15 @@ SETUP_CLIENT, SETUP_SECRET = "relikey-setup", "/run/secrets/setup"
 # manage-users (a temporary password and a passkey-registration action would take over a person), not manage-realm
 # (login flows, client policies).
 SETUP_ROLES = ("manage-clients", "view-clients", "manage-identity-providers", "view-identity-providers", "view-realm")
+# Keycloak 26.8.2: a client administrator (the setup client) may create only the protocol mapper types the realm lists;
+# the fleet page's client-role mapper is the one it makes. Nothing else, so no mapper can put an admin role or a made-up
+# claim into a token.
+SETUP_MAPPER_TYPES = ("oidc-usermodel-client-role-mapper",)
+# Keycloak 26.8.2: the admin REST API takes only tokens carrying this client scope (its audience); every client of ours
+# that calls the admin API holds it as a default scope.
+ADMIN_API_SCOPE = "kc-admin-api"
+ADMIN_API_CLIENTS = ("keyclerk-writer", "keyclerk-reader", "relikey-setup")
+MAPPER_KEY = "allowedProtocolMapperTypesForClientAdministrators"
 SERVICE_CLIENTS = {   # client: (realm-management roles, SCIM audience, secret file)
     "keyclerk-writer": (("view-users", "query-users", "query-groups"), True, "/run/secrets/writer"),
     "keyclerk-reader": (("view-users", "query-users", "query-groups", "view-events"), False, "/run/secrets/reader"),
@@ -143,6 +155,7 @@ def realm() -> None:
               "eventsEnabled": True, "eventsExpiration": 2592000, "adminEventsEnabled": True,
               "adminEventsDetailsEnabled": True, "accessTokenLifespan": 300, "ssoSessionIdleTimeout": 1800,
               "ssoSessionMaxLifespan": 28800, "adminPermissionsEnabled": True, "registrationAllowed": False})
+    r["attributes"] = {**(r.get("attributes") or {}), MAPPER_KEY: ",".join(SETUP_MAPPER_TYPES)}
     req("PUT", R, r)
     req("PUT", f"{R}/events/config", {"eventsEnabled": True, "adminEventsEnabled": True, "adminEventsDetailsEnabled": True,
                                       "eventsListeners": ["jboss-logging"], "eventsExpiration": 2592000})
@@ -160,6 +173,52 @@ def realm() -> None:
     for ra in req("GET", f"{R}/authentication/required-actions")[1] or []:
         if ra.get("alias") == "webauthn-register-passwordless" and not ra.get("enabled"):
             req("PUT", f"{R}/authentication/required-actions/{ra['alias']}", {**ra, "enabled": True})
+
+
+def scope_id(name: str) -> str | None:
+    return next((s["id"] for s in req("GET", f"{R}/client-scopes")[1] if s["name"] == name), None)
+
+
+def mapper_types() -> None:
+    """The mapper types the setup client may create, on an existing realm (realm() sets them on a new one)."""
+    r = req("GET", R)[1]
+    want = ",".join(SETUP_MAPPER_TYPES)
+    if (r.get("attributes") or {}).get(MAPPER_KEY) != want:
+        req("PUT", R, {**r, "attributes": {**(r.get("attributes") or {}), MAPPER_KEY: want}})
+
+
+def admin_api_scope() -> None:
+    """Keycloak 26.8.2 refuses an admin API token without the kc-admin-api scope (its audience check): KeyClerk's writer
+    and reader and our setup client hold it as a default scope. Keycloak's migration gives it only to admin-cli and the
+    admin console, so an upgraded realm needs this step too (`realm.py upgrade`)."""
+    sid = scope_id(ADMIN_API_SCOPE)
+    if sid is None:
+        raise SystemExit(f"realm setup: the realm has no {ADMIN_API_SCOPE} client scope, so the broker is older than "
+                         "Keycloak 26.8.2; recreate the broker from the image compose.yaml pins, then run this again")
+    for name in ADMIN_API_CLIENTS:
+        if req("GET", f"{R}/clients?clientId={name}")[1]:
+            req("PUT", f"{R}/clients/{client_id(name)}/default-client-scopes/{sid}")
+
+
+def no_offline_tokens() -> None:
+    """No offline tokens (2026-11-29): an offline token outlives the SSO session and every sign-out, so a person
+    removed from KeyClerk could keep renewing one for 30 days. Off at three places: the default roles no longer carry
+    offline_access, new clients no longer get the offline_access scope, and no existing client keeps it."""
+    rep = req("GET", R)[1]
+    default_role = (rep.get("defaultRole") or {}).get("name") or f"default-roles-{REALM.lower()}"
+    held = [c for c in req("GET", f"{R}/roles/{urllib.parse.quote(default_role)}/composites")[1] or []
+            if c["name"] == "offline_access"]
+    if held:
+        req("DELETE", f"{R}/roles/{urllib.parse.quote(default_role)}/composites", held)
+    sid = scope_id("offline_access")
+    if sid is None:
+        return
+    req("DELETE", f"{R}/default-optional-client-scopes/{sid}", ok=(200, 204, 404))
+    for c in req("GET", f"{R}/clients")[1]:
+        if not (c.get("access") or {}).get("manage", True):
+            continue   # Keycloak's internal clients (realm-management, admin-permissions): no sign-in, no changes
+        if any(s["id"] == sid for s in req("GET", f"{R}/clients/{c['id']}/optional-client-scopes")[1] or []):
+            req("DELETE", f"{R}/clients/{c['id']}/optional-client-scopes/{sid}", ok=(200, 204, 404))
 
 
 def service_clients() -> None:
@@ -533,6 +592,15 @@ def main() -> int:
     if len(sys.argv) == 2 and sys.argv[1] == "setup-client":
         wait_for_broker()
         setup_client()
+        admin_api_scope()
+        return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "upgrade":   # an existing realm to this release's rules, as the admin
+        wait_for_broker()
+        admin_api_scope()
+        mapper_types()
+        no_offline_tokens()
+        print(f"realm {REALM}: {', '.join(ADMIN_API_CLIENTS)} hold {ADMIN_API_SCOPE}; the setup client may create "
+              f"{', '.join(SETUP_MAPPER_TYPES)} only; no offline tokens")
         return 0
     if len(sys.argv) == 2 and sys.argv[1] == "vendor-flows":
         wait_for_broker()
@@ -574,6 +642,8 @@ def main() -> int:
     writer_permissions()
     desk_client()
     setup_client()
+    admin_api_scope()
+    no_offline_tokens()
     client_policies()
     passkey_flow()
     passkey_level()

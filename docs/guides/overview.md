@@ -60,6 +60,12 @@ page is a file the agent writes; the agent serves nothing.
    agent recomputes what is live from the stored bundle and the trusted time, so leases end on time without anyone to
    ask.
 
+Removing a person ends their leases as step 5 describes, whatever happens at the broker. It does not end their sign-in
+session at the broker: that runs out by itself (30 minutes idle, 8 hours at most), and the broker issues no offline
+tokens. When someone leaves for cause, also disable their account at the broker
+([operations](operations.md#remove-a-person)). A Keycloak release that signs a person out when they leave a group
+(expected with Keycloak 27) will close this.
+
 ## When something is down
 - **The edge is down:** the system behind it is unreachable. That is deliberate (fail closed).
 - **The core, or the network to it, is down:** leases already verified run until they end, up to the bundle's horizon.
