@@ -37,20 +37,20 @@ no user certificates. After a reboot with no fresh bundle the agent holds nothin
 since the last verified bundle"), and its trusted time is then the bare wall clock.
 
 ## Decision
-1. **The grant is a local visit lease on its own account.** A correct code makes the agent hold a visit lease of its
-   own making: one dedicated account on the bastion per unlock (`unlock-` and the nonce's first 8 characters, never a
-   name anyone types), holding only the person's key and the target's role narrowed to that one target. The bastion
-   adapter writes the person's anchor into the account's descriptive field, beside the agent's managed marker, where
-   the bastion has such a field; an adapter declares whether it has one (a bastion capability, as the agent declares
-   the others), so an auditor sees the person in the bastion itself, and the event chain stays the record either way. Its window runs on
-   the boot clock of the boot that granted it, from the code's entry for the code's minutes; a reboot ends it (the
-   boot id changes), so no wall clock set back can stretch it. The tick applies it beside the bundle's visit leases
-   whether or not anything else is live after a reboot or an expired bundle, never on an ended edge or a node that
-   never verified a bundle. The last verified ceiling judges it as its own kind, `unlock` (person, the target's role,
-   the one target, hours, the attested profile), at the challenge and at every tick: not as a visit, which the
-   ceiling refuses on the basic profile every edge attests until TPM attestation (#146), and not as a lease, which a
-   phoned grant is not. KeyClerk adds the kind to ceiling.rego (point 10 f); a ceiling without unlock rules denies,
-   so until then every unlock is refused (maintainer, 2026-11-29).
+1. **The grant is a local visit lease on its own account.** A correct code makes the agent hold a visit lease of its own
+   making: one dedicated account on the bastion per unlock (`unlock-` and the nonce's first 8 characters, never a name
+   anyone types), holding only the person's key and the target's role narrowed to that one target. The bastion adapter
+   writes the person's anchor into the account's descriptive field, beside the agent's managed marker, where the bastion
+   has such a field; an adapter declares whether it has one (a bastion capability, as the agent declares the others), so
+   an auditor sees the person in the bastion itself, and the event chain stays the record either way. Its window runs on
+   the boot clock of the boot that granted it, from the code's entry for the code's minutes; a reboot ends it (the boot
+   id changes), so no wall clock set back can stretch it. The tick applies it beside the bundle's visit leases whether
+   or not anything else is live after a reboot or an expired bundle, never on an ended edge or a node that never
+   verified a bundle. The last verified ceiling judges it as its own kind, `unlock` (person, the target's role, the one
+   target, hours, the attested profile), at the challenge and at every tick: not as a visit, which the ceiling refuses
+   on the basic profile every edge attests until TPM attestation (#146), and not as a lease, which a phoned grant is
+   not. KeyClerk adds the kind to ceiling.rego (point 10 f); a ceiling without unlock rules denies, so until then every
+   unlock is refused (maintainer, 2026-11-29).
 2. **The key is the person's enrolled hardware key, proved present.** The approver reads the key's fingerprint to
    KeyClerk, so the code binds exactly that key. KeyClerk must check that fingerprint against the person's enrolled
    hardware keys (`person_keys`, attested at enrolment) before it reads a code; ReliKey asks for it (point 10) and C-08
