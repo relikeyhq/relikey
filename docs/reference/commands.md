@@ -291,4 +291,5 @@ python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRA
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
+    python realm.py admin-api-scope   (an existing realm on Keycloak 26.8.2: the admin API scope, no offline tokens)
 ```

@@ -8,7 +8,7 @@ What ReliKey composes. Each is an upstream image or binary pinned by version (an
 
 | id | component | version | licence | zone | role |
 |---|---|---|---|---|---|
-| broker | Keycloak | 26.8.1 | Apache-2.0 | appliance | Identity broker. Holds credentials, passkeys and sessions; brokers to the organisation's IdP when there is one. |
+| broker | Keycloak | 26.8.2-3 | Apache-2.0 | appliance | Identity broker. Holds credentials, passkeys and sessions; brokers to the organisation's IdP when there is one. |
 | broker-db | Broker database | 16.8-alpine | PostgreSQL | appliance | Keycloak's PostgreSQL, in the core pod on loopback only; nothing else reads or writes it (decision 0015). |
 | front | Front proxy | 2.11.7-alpine | Apache-2.0 | appliance | The core's one published port: terminates TLS and routes by hostname to the broker's sign-in, the desk, and an edge-facing name that serves only what an edge needs (the desk's edge routes and the mirror's read API); the broker's admin console only on a host-loopback listener. Holds the TLS key and no other secret (decision 0015). |
 | clerk | KeyClerk | 0.28.0 | EUPL-1.2 | appliance | Governance engine. Decides who may reach what, until when, with whose second key; issues signed lease bundles. |
@@ -41,7 +41,7 @@ What ReliKey composes. Each is an upstream image or binary pinned by version (an
 
 | id | image | digest |
 |---|---|---|
-| broker | `quay.io/keycloak/keycloak:26.8.1` | `sha256:a78d6b795721...` |
+| broker | `quay.io/keycloak/keycloak:26.8.2-3` | `sha256:7e66a96e4739...` |
 | broker-db | `docker.io/library/postgres:16.8-alpine` | `sha256:3b057e1c2c6d...` |
 | front | `docker.io/library/caddy:2.11.7-alpine` | `sha256:eb4d35b7452d...` |
 | clerk | `localhost/keyclerk:0.28.0` | not pinned yet |

@@ -15,8 +15,8 @@ components:
     role: Identity broker. Holds credentials, passkeys and sessions; brokers to the organisation's IdP when there is one.
     tier: core
     image: quay.io/keycloak/keycloak
-    version: "26.8.1"
-    digest: sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
+    version: "26.8.2-3"
+    digest: sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     licence: Apache-2.0
     zone: appliance
     plane: control

@@ -41,12 +41,13 @@ components:
       client module unchanged from 0.30.2 (warp-tech/warpgate#2867, the insecure group14-sha1 list, is not in it); no
       new probe
   broker:
-    version: 26.8.1
+    version: 26.8.2-3
     tls_server: none
     tls_client: unverified
     checked: >
       Keycloak listens on the pod's loopback in plain http behind the front (F-22, compose.yaml); as a TLS client to the
-      organisation's IdP (F-12) it uses its JDK, whose hybrid group support is not verified
+      organisation's IdP (F-12) it uses its JDK (OpenJDK 21.0.13.1 in image 26.8.2-3), whose hybrid group support
+      is not verified
   facade:
     version: v0.6.3-alpine-rootless
     tls_server: unverified

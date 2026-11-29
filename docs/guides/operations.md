@@ -210,6 +210,20 @@ Not covered yet: the takeover's report to the desk. The agent's `promote` comman
 promotion statement and reports a break-glass activation (edge protocol 1.5), comes with the agent's protocol 1.5
 release. Until then the desk sees the spare's node start reporting, and the takeover is recorded by the operator.
 
+## Remove a person
+End their memberships at the desk. Their leases end within seconds on every edge, and the agent closes their open
+sessions. Their sign-in session at the broker is not ended (see [the overview](overview.md#what-happens-in-normal-use)):
+it runs out after 30 minutes idle or 8 hours at most. When someone leaves for cause, or you need them out of every
+application at once:
+
+1. In the broker's admin console, your realm (`REALM` in `core.env`), Users, open the person and switch **Enabled**
+   off. They can no longer sign in, and no new token is issued to them.
+2. On the same page, Sessions, sign out each session listed.
+3. Keep the account disabled, not deleted: KeyClerk's records and the session recordings name it.
+
+Do this as your own administrator account, never through KeyClerk's clients: those deliberately hold no right to change
+a person.
+
 ## Stop and start
 Stopping an edge makes the system behind it unreachable. Stopping the core leaves open leases running to the bundle's
 horizon and holds new sign-ins and grants. Use `podman compose ... stop` and `start`, not `down`, to keep the same

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: EUPL-1.2
+"""deploy/core/realm.py against Keycloak 26.8.2's admin API rules, with a recorded fake broker (no Keycloak needed):
+the admin API audience scope on every client that calls it, the protocol mapper types the setup client may create,
+no offline tokens, and the step names KeyClerk's live Keycloak harness calls."""
+import importlib.util
+import os
+from pathlib import Path
+
+import pytest
+
+REALM_PY = Path(__file__).resolve().parent.parent / "deploy" / "core" / "realm.py"
+
+
+@pytest.fixture()
+def realm(monkeypatch):
+    for k, v in {"REALM": "relikey", "BROKER_URL": "https://id.example", "DESK_URL": "https://desk.example"}.items():
+        monkeypatch.setenv(k, v)
+    spec = importlib.util.spec_from_file_location("realm_under_test", REALM_PY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Broker:
+    """Answers the calls realm.py makes, records every write."""
+
+    def __init__(self, scopes=("kc-admin-api", "offline_access"), clients=("keyclerk-writer", "keyclerk-reader",
+                 "relikey-setup", "keyclerk-desk"), offline_on=("keyclerk-desk",)):
+        self.scopes = {n: f"scope-{n}" for n in scopes}
+        self.clients = {n: f"id-{n}" for n in clients}
+        self.offline_on = set(offline_on)
+        self.writes = []
+
+    def __call__(self, method, url, body=None, form=None, ok=(200, 201, 204), auth=True):
+        path = url.split("/admin/realms/relikey", 1)[-1]
+        if method != "GET":
+            self.writes.append((method, path, body))
+            return 204, None
+        if path == "/client-scopes":
+            return 200, [{"id": i, "name": n} for n, i in self.scopes.items()]
+        if path.startswith("/clients?clientId="):
+            n = path.split("=", 1)[1]
+            return 200, ([{"id": self.clients[n], "clientId": n}] if n in self.clients else [])
+        if path == "/clients":
+            return 200, [{"id": i, "clientId": n} for n, i in self.clients.items()]
+        if path.endswith("/optional-client-scopes"):
+            n = next(n for n, i in self.clients.items() if f"/clients/{i}/" in path)
+            sid = self.scopes.get("offline_access")
+            return 200, ([{"id": sid, "name": "offline_access"}] if n in self.offline_on and sid else [])
+        if path == "":
+            return 200, {"realm": "relikey", "defaultRole": {"name": "default-roles-relikey"}, "attributes": {"x": "1"}}
+        if path == "/users/profile":
+            return 200, {"attributes": [{"name": "email"}]}
+        if path == "/authentication/required-actions":
+            return 200, []
+        if path.endswith("/composites"):
+            return 200, [{"id": "r1", "name": "offline_access"}, {"id": "r2", "name": "uma_authorization"}]
+        if path.endswith("/protocol-mappers/models"):
+            return 200, []
+        if "/roles/" in path:
+            return 200, {"id": "role-1", "name": "fleet-operator"}
+        if path.startswith("/users"):
+            return 200, {"id": "sa"}
+        return 200, {}
+
+
+def test_every_client_that_calls_the_admin_api_holds_its_scope(realm, monkeypatch):
+    b = Broker()
+    monkeypatch.setattr(realm, "req", b)
+    realm.admin_api_scope()
+    put = {p for m, p, _ in b.writes if m == "PUT"}
+    assert put == {f"/clients/id-{n}/default-client-scopes/scope-kc-admin-api" for n in realm.ADMIN_API_CLIENTS}
+    assert set(realm.ADMIN_API_CLIENTS) == {"keyclerk-writer", "keyclerk-reader", realm.SETUP_CLIENT}
+    assert set(realm.SERVICE_CLIENTS) < set(realm.ADMIN_API_CLIENTS)
+
+
+def test_a_broker_older_than_26_8_2_is_refused_with_what_to_do(realm, monkeypatch):
+    monkeypatch.setattr(realm, "req", Broker(scopes=("offline_access",)))
+    with pytest.raises(SystemExit, match="older than Keycloak 26.8.2.*recreate the broker"):
+        realm.admin_api_scope()
+
+
+def test_no_offline_tokens_anywhere(realm, monkeypatch):
+    b = Broker()
+    monkeypatch.setattr(realm, "req", b)
+    realm.no_offline_tokens()
+    assert ("DELETE", "/roles/default-roles-relikey/composites", [{"id": "r1", "name": "offline_access"}]) in b.writes
+    deleted = {p for m, p, _ in b.writes if m == "DELETE"}
+    assert "/default-optional-client-scopes/scope-offline_access" in deleted
+    assert "/clients/id-keyclerk-desk/optional-client-scopes/scope-offline_access" in deleted
+    assert not any("id-keyclerk-writer/optional" in p for p in deleted)   # only where it is
+
+
+def test_the_setup_client_may_create_only_the_mapper_types_it_needs(realm, monkeypatch):
+    """Keycloak 26.8.2: a client administrator creates only mapper types the realm lists. The list holds what the steps
+    run as the setup client create (edge, fleet, vendor), and nothing more."""
+    b = Broker(clients=("relikey-fleet", "warpgate-edge-1"))
+    monkeypatch.setattr(realm, "req", b)
+    realm.realm()
+    put_realm = next(body for m, p, body in b.writes if m == "PUT" and p == "")
+    assert put_realm["attributes"]["allowedProtocolMapperTypesForClientAdministrators"] == \
+        ",".join(realm.SETUP_MAPPER_TYPES)
+    assert put_realm["attributes"]["x"] == "1"   # the realm's other attributes stay
+    b.writes.clear()
+    realm.fleet_client("https://fleet.example", "s" * 40)
+    realm.edge_client("edge-1", "https://wg.example", "s" * 40)
+    made = {body["protocolMapper"] for m, p, body in b.writes if p.endswith("/protocol-mappers/models")}
+    assert made == set(realm.SETUP_MAPPER_TYPES)
+
+
+def test_the_full_setup_runs_the_26_8_2_steps_after_the_clients(realm):
+    src = REALM_PY.read_text(encoding="utf-8")
+    full = src[src.index("    wait_for_broker()\n    realm()\n"):]
+    order = [full.index(s) for s in ("service_clients()", "setup_client()", "admin_api_scope()",
+                                     "no_offline_tokens()", "people(")]
+    assert order == sorted(order)
+
+
+def test_the_names_keyclerks_live_harness_calls_stay(realm):
+    """KeyClerk's tools/live_keycloak builds a test realm with this file and calls these by name (KeyClerk handoff
+    2026-11-29): rename one here and that harness breaks, so this test fails first."""
+    for name in ("realm", "passkey_level_name", "service_clients", "writer_permissions", "desk_client", "setup_client",
+                 "client_policies", "passkey_flow", "passkey_level", "wait_for_broker", "req", "check_scim"):
+        assert callable(getattr(realm, name)), name
+    for name in ("SERVICE_CLIENTS", "SETUP_SECRET", "R"):
+        assert hasattr(realm, name), name
+    assert os.environ["REALM"] == "relikey"
