@@ -46,6 +46,13 @@
 | `-config` | "/etc/relikey/agent.json" | the agent's configuration, for its enrolment key when -key is not given |
 | `-unlock-key` | "" | this node's software unlock key file (optional: checks the statement names it) |
 
+### relikey-agent promote
+
+| flag | default | meaning |
+|---|---|---|
+| `-config` | "/etc/relikey/agent.json" | the agent's configuration |
+| `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v1) |
+
 ### relikey-agent targets
 
 | flag | default | meaning |
