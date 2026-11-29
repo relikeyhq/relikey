@@ -4,6 +4,9 @@
   same day; drafts 2 and 3 took its findings and the maintainer's answers; draft 4 the maintainer's review: the
   person's anchor on the bastion account (point 1), break-glass next (point 9).
 - Date: 2026-11-29
+- Amends: 0008 point 4 (maintainer, 2026-11-29): not assured edges only, but wherever the officer's ceiling allows
+  phoned unlock (its `unlock` kind, point 1); and a per-entry lock-out after wrong codes (point 6) instead of a
+  growing delay, counted apart for the admin and the self-service entry so one never locks out the other.
 - Builds on: 0006 (working without a network), 0007 (visit windows, the edge's time), 0010 (Keycloak and Warpgate),
   0011 (the agent), 0013 (break-glass), 0028 (the spare's promotion); KeyClerk 0014c (phoned unlock is KeyClerk's)
   and edge protocol 1.6 section 10 (`kc-unlock-v2`). Contract C-08 (`model/contracts.yaml`); issue #27.
