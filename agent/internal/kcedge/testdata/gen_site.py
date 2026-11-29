@@ -53,7 +53,8 @@ CASES = [
     ("a promotion an hour before its not_after", stmt(), "promotion", AT + timedelta(hours=23)),
     ("a promotion after its not_after", stmt(), "promotion", AT + timedelta(hours=25)),
     ("a promotion valid for more than a day", stmt(not_after=AT + timedelta(hours=25)), "promotion"),
-    ("a promotion whose not_after is its at", stmt(not_after=AT), "promotion"),
+    # judged at its own at: an hour later it would be refused as expired, and the not_after rule would go untested
+    ("a promotion whose not_after is its at", stmt(not_after=AT), "promotion", AT),
     ("a 1.5 promotion (kc-edge-site-v1)", stmt(change=v1), "promotion"),
     ("a promotion without not_after", stmt(change=lambda o: {k: v for k, v in o.items() if k != "not_after"}),
      "promotion"),

@@ -108,7 +108,7 @@
   {
    "name": "a promotion whose not_after is its at",
    "purpose": "promotion",
-   "now": "2026-11-06T13:00:00Z",
+   "now": "2026-11-06T12:00:00Z",
    "statement": {
     "bytes": "eyJhdCI6IjIwMjYtMTEtMDZUMTI6MDA6MDBaIiwiZWRnZSI6InBsYW50LWEiLCJmb3JtYXQiOiJrYy1lZGdlLXNpdGUtdjIiLCJub2RlX2tleSI6IjUxMWMzNGExYTJjYjUyMWRmMTZiYjI0NmI4ZGU4ZTc5OTdjZTIzNWM3ZTc2YjIyYTNkNzUwM2EyNDgxOWRkOGEiLCJub3RfYWZ0ZXIiOiIyMDI2LTExLTA2VDEyOjAwOjAwWiIsInB1cnBvc2UiOiJwcm9tb3Rpb24iLCJyZWFzb24iOiJub2RlIDEgaXMgZG93biwgbm9kZSAyIHRha2VzIG92ZXIiLCJzaXRlX2tleSI6ImQ1NDIwN2RhMTk0OTc3ZGNmNDZhZGJmZWMyYmMyZTc1YjUyZDVhOGE0MjE4NGZlZGZkYzAwMDI0ZjBlM2U4ZGEifQ==",
     "signatures": [
