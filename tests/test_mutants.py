@@ -158,9 +158,29 @@ def test_a_run_stopped_with_a_mutant_in_place_is_restored_by_the_next(tmp_path, 
     src = tmp_path / "guard.go"
     src.write_text("if ok {\n", encoding="utf-8")
     monkeypatch.setattr(mutants, "PENDING", tmp_path / ".mutant-pending.json")
-    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n"}), encoding="utf-8")
+    sha = mutants.hashlib.sha256(b"if false {\n").hexdigest()
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n", "mutant_sha256": sha}),
+                               encoding="utf-8")
     src.write_text("if false {\n", encoding="utf-8")   # the mutant the stopped run left
     mutants.restore_pending()
     assert src.read_text(encoding="utf-8") == "if ok {\n"
     assert not mutants.PENDING.exists()
     mutants.restore_pending()                         # nothing pending: nothing happens
+
+
+def test_an_old_record_never_overwrites_a_file_that_moved_on(tmp_path, monkeypatch):
+    """2026-11-29: a record left by an old stopped run put an old agent.go over a rebased one (edge protocol 1.5 gone,
+    its mutants STALE). The record restores only the exact mutant it was written for; otherwise it stops and says why."""
+    src = tmp_path / "guard.go"
+    monkeypatch.setattr(mutants, "PENDING", tmp_path / ".mutant-pending.json")
+    sha = mutants.hashlib.sha256(b"if false {\n").hexdigest()
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n", "mutant_sha256": sha}),
+                               encoding="utf-8")
+    src.write_text("if ok && anchored {\n", encoding="utf-8")   # today's file, not the mutant
+    with pytest.raises(SystemExit) as stopped:
+        mutants.restore_pending()
+    assert "no longer holds that mutant" in str(stopped.value.code) and "git status" in str(stopped.value.code)
+    assert src.read_text(encoding="utf-8") == "if ok && anchored {\n"
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n"}), encoding="utf-8")
+    with pytest.raises(SystemExit):                    # a record from before the hash: never trusted blindly
+        mutants.restore_pending()
