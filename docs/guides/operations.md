@@ -233,6 +233,16 @@ application at once:
 Do this as your own administrator account, never through KeyClerk's clients: those deliberately hold no right to change
 a person.
 
+## Keycloak's own administration
+Who gets access is KeyClerk's to decide: its desk, its approvals and its records. Do not grant the same through
+Keycloak's own administration, which bypasses all three:
+
+- Never give anyone Keycloak's organization administrator rights (Organizations, delegated administration). A
+  partner's manager with them could add and remove members of their organization in the broker, outside KeyClerk's seat
+  pools and approvals; partners get their people through KeyClerk's desk.
+- Keep the broker's admin console for its own upkeep (the realm's settings, a person disabled at once as in
+  [Remove a person](#remove-a-person)), as your own administrator account, never through KeyClerk's clients.
+
 ## Stop and start
 Stopping an edge makes the system behind it unreachable. Stopping the core leaves open leases running to the bundle's
 horizon and holds new sign-ins and grants. Use `podman compose ... stop` and `start`, not `down`, to keep the same
