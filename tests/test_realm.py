@@ -112,11 +112,14 @@ def test_the_setup_client_may_create_only_the_mapper_types_it_needs(realm, monke
 
 
 def test_the_full_setup_runs_the_26_8_2_steps_after_the_clients(realm):
-    src = REALM_PY.read_text(encoding="utf-8")
-    full = src[src.index("    wait_for_broker()\n    realm()\n"):]
-    order = [full.index(s) for s in ("service_clients()", "setup_client()", "admin_api_scope()",
-                                     "no_offline_tokens()", "people(")]
+    steps = [f.__name__ for f in realm.INSTALL_STEPS]
+    order = [steps.index(s) for s in ("realm", "passkey_level_name", "service_clients", "desk_client", "setup_client",
+                                      "admin_api_scope", "no_offline_tokens")]
     assert order == sorted(order)
+    assert all(callable(f) for f in realm.INSTALL_STEPS) and len(set(steps)) == len(steps)
+    src = REALM_PY.read_text(encoding="utf-8")
+    full = src[src.index("    for step in INSTALL_STEPS:"):]
+    assert full.index("step()") < full.index("people(") < full.index("check_scim()")
 
 
 def test_the_names_keyclerks_live_harness_calls_stay(realm):
@@ -125,7 +128,7 @@ def test_the_names_keyclerks_live_harness_calls_stay(realm):
     for name in ("realm", "passkey_level_name", "service_clients", "writer_permissions", "desk_client", "setup_client",
                  "client_policies", "passkey_flow", "passkey_level", "wait_for_broker", "req", "check_scim"):
         assert callable(getattr(realm, name)), name
-    for name in ("SERVICE_CLIENTS", "SETUP_SECRET", "R"):
+    for name in ("SERVICE_CLIENTS", "SETUP_SECRET", "R", "INSTALL_STEPS"):
         assert hasattr(realm, name), name
     assert os.environ["REALM"] == "relikey"
 

@@ -586,6 +586,24 @@ def check_scim() -> None:
         raise SystemExit(f"realm setup: SCIM refused the writer ({e.code}); the reconciler would fail the same way") from None
 
 
+# The full install, in order (each step can run again). KeyClerk's live Keycloak harness calls this list instead of
+# mirroring main(), so a step added here is never skipped there. The first people and the SCIM check follow it.
+INSTALL_STEPS = (
+    realm,
+    passkey_level_name,                           # before the clients that ask for it
+    service_clients,
+    writer_permissions,
+    desk_client,
+    setup_client,
+    admin_api_scope,                              # Keycloak 26.8.2: after every client that calls the admin API
+    no_offline_tokens,                            # after every client, so none keeps the offline_access scope
+    client_policies,
+    passkey_flow,
+    passkey_level,
+    vendor_flows,                                 # realm-wide; adding a vendor later needs no login-flow rights
+)
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in ("edge", "vendor", "fleet") and Path(SETUP_SECRET).exists():
         _token["as"] = "setup"                    # clients and identity providers: the realm's own setup client
@@ -636,18 +654,8 @@ def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     wait_for_broker()
-    realm()
-    passkey_level_name()                          # before the clients that ask for it
-    service_clients()
-    writer_permissions()
-    desk_client()
-    setup_client()
-    admin_api_scope()
-    no_offline_tokens()
-    client_policies()
-    passkey_flow()
-    passkey_level()
-    vendor_flows()                                # realm-wide; adding a vendor later needs no login-flow rights
+    for step in INSTALL_STEPS:
+        step()
     people(Path(sys.argv[1]))
     check_scim()
     print(f"realm {REALM}: ready")
