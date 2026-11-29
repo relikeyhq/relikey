@@ -15,6 +15,7 @@ Each mutant names the file, the exact text and its replacement; the file is rest
     python mutants.py --shard 2/4       the second of four deterministic parts of the list (CI runs them in parallel)
 """
 import argparse
+import hashlib
 import json
 import os
 import posixpath
@@ -490,9 +491,18 @@ def restore_pending() -> None:
     if not PENDING.exists():
         return
     rec = json.loads(PENDING.read_text(encoding="utf-8"))
-    Path(rec["path"]).write_text(rec["src"], encoding="utf-8", newline="\n")
+    path = Path(rec["path"])
+    now = path.read_text(encoding="utf-8") if path.exists() else ""
+    if hashlib.sha256(now.encode()).hexdigest() != rec.get("mutant_sha256"):
+        # the file is not the mutant this record was written for (another branch checked out since, or the mutant
+        # already undone): writing the recorded source back would replace today's file with an old one (2026-11-29:
+        # an old record turned a rebased agent.go back into its version before edge protocol 1.5)
+        sys.exit(f"{PENDING}: a stopped run's record for {path}, but the file no longer holds that mutant. Check "
+                 f"`git status` and `git diff {path}`, restore the file with git if a mutant is in it, then delete "
+                 f"{PENDING} and run again")
+    path.write_text(rec["src"], encoding="utf-8", newline="\n")
     PENDING.unlink()
-    print(f"restored {rec['path']}: a previous run was stopped with a mutant in place")
+    print(f"restored {path}: a previous run was stopped with a mutant in place")
 
 
 def main(argv=None) -> int:
@@ -516,9 +526,11 @@ def main(argv=None) -> int:
             print(f"STALE  {name}: the text to mutate is not found exactly once in {path}")
             survived.append(name)
             continue
-        PENDING.write_text(json.dumps({"path": str(path), "src": src}), encoding="utf-8")
+        mutant = src.replace(old, new)
+        PENDING.write_text(json.dumps({"path": str(path), "src": src,
+                                       "mutant_sha256": hashlib.sha256(mutant.encode()).hexdigest()}), encoding="utf-8")
         try:
-            path.write_text(src.replace(old, new), encoding="utf-8", newline="\n")
+            path.write_text(mutant, encoding="utf-8", newline="\n")
             cwd, pkg = Path("."), path.parent
             if path.parts[0] == "..":   # another module of the repository (the fleet service, decision 0026)
                 cwd, pkg = Path(*path.parts[:2]), Path(*path.parts[2:]).parent
