@@ -345,6 +345,20 @@ func open(s Sealed, pins Pins) (*opened, error) {
 }
 
 // ceiling checks the officer's sealed ceiling against the floor and returns what it says.
+// Ceiling returns the officer's sealed ceiling a stored, verified bundle carries (nil when it carries none), checked
+// as the verifier checks it; for judging a grant outside the tick (a phoned unlock's challenge, decision 0030).
+func Ceiling(s Sealed, pins Pins) (Object, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	doc, errs := o.ceiling(pins, 0)
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("the stored bundle's ceiling: %s", strings.Join(errs, "; "))
+	}
+	return doc, nil
+}
+
 func (o *opened) ceiling(pins Pins, floor int64) (Object, []string) {
 	c := o.obj["ceiling"]
 	if c == nil {

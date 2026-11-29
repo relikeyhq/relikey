@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+package agent
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"io"
+	"log/slog"
+	"slices"
+	"testing"
+	"time"
+
+	"relikey/agent/internal/apply"
+	"relikey/agent/internal/clock"
+	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
+	"relikey/agent/pkg/events"
+)
+
+func skLine(t *testing.T) string {
+	t.Helper()
+	pub, _, _ := ed25519.GenerateKey(nil)
+	var blob []byte
+	for _, s := range [][]byte{[]byte(unlock.TypeSKEd25519), pub, []byte("ssh:")} {
+		blob = binary.BigEndian.AppendUint32(blob, uint32(len(s)))
+		blob = append(blob, s...)
+	}
+	return unlock.TypeSKEd25519 + " " + base64.StdEncoding.EncodeToString(blob)
+}
+
+// seedUnlock turns phoned unlock on for the rig's agent with one live grant and its event, as the commands leave them.
+func seedUnlock(t *testing.T, a *Agent, line string, judge func(person, target, role string, minutes int) error) {
+	t.Helper()
+	dir := t.TempDir()
+	a.UnlockDir = dir
+	a.UnlockSetup = func(st *unlock.State) (unlock.Params, error) {
+		return unlock.Params{Edge: "edge-a", Node: "n1", Targets: map[string]string{"plc": "plc-operator"},
+			Secret: func() ([]byte, error) { return make([]byte, 32), nil }}, nil
+	}
+	a.unlockJudge = func(string) func(person, target, role string, minutes int) error { return judge }
+	err := unlock.Update(dir, func(st *unlock.State) error {
+		st.Grants = append(st.Grants, unlock.Grant{Account: "unlock-abcdefgh", Person: "op:ann", Target: "plc",
+			Role: "plc-operator", Key: line, Nonce: "ABCDEFGHIJKLMNOP", Minutes: 30,
+			From: unlock.Mark{Boot: a.Clock.BootID(), Up: a.Clock.Boot()}, GrantedAt: a.Clock.Now()})
+		st.Events = append(st.Events, unlock.Event{Kind: "granted", Node: "n1", Person: "op:ann", Target: "plc",
+			Nonce: "ABCDEFGHIJKLMNOP", Minutes: 30, At: a.Clock.Now()})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Decision 0030 point 1: a grant the ceiling allows is a visit lease on its own account, holding the person's key and
+// the target's role; the commands' events reach the chain through the tick.
+func TestAPhonedUnlockGrantReachesWarpgate(t *testing.T) {
+	line := skLine(t)
+	r := newRigTuned(t, func(a *Agent) { seedUnlock(t, a, line, func(string, string, string, int) error { return nil }) })
+	r.eventually("the unlock account holds the person's key and the role", func() bool {
+		v, _ := r.wg.Snapshot(apply.Marker)
+		_, role := v["unlock-abcdefgh"]["plc-operator"]
+		return role && slices.Contains(r.wg.Keys("unlock-abcdefgh"), line)
+	})
+	r.eventually("the grant's event is in the chain", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return slices.ContainsFunc(r.events, func(e events.Event) bool { return e.Type == "relikey.unlock.granted.v1" })
+	})
+	r.kc.SetEnded(true) // an ended edge holds no access, phoned or not
+	r.eventually("the desk ends the edge and the unlock account goes", func() bool {
+		v, _ := r.wg.Snapshot(apply.Marker)
+		return v["unlock-abcdefgh"] == nil
+	})
+}
+
+// Until the officer's ceiling has unlock rules (edge protocol 1.7) it refuses every grant: nothing reaches Warpgate,
+// and the record still does.
+func TestAGrantTheCeilingRefusesIsNotApplied(t *testing.T) {
+	line := skLine(t)
+	r := newRigTuned(t, func(a *Agent) {
+		seedUnlock(t, a, line, func(string, string, string, int) error { return errors.New("no unlock rules") })
+	})
+	r.eventually("the grant's event is in the chain", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return slices.ContainsFunc(r.events, func(e events.Event) bool { return e.Type == "relikey.unlock.granted.v1" })
+	})
+	ticks := r.status().Ticks
+	r.eventually("ten more ticks", func() bool { return r.status().Ticks >= ticks+10 })
+	if v, _ := r.wg.Snapshot(apply.Marker); v["unlock-abcdefgh"] != nil {
+		t.Fatal("a grant the ceiling refuses reached Warpgate")
+	}
+}
+
+// A node that never verified a bundle, or an ended edge, applies no grant (decision 0030 point 1).
+func TestNoGrantWithoutAVerifiedBundle(t *testing.T) {
+	a := &Agent{Clock: &clock.Fake{Wall: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC), Up: time.Hour, ID: "b"},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	seedUnlock(t, a, skLine(t), func(string, string, string, int) error { return nil })
+	if got := a.unlockVisits(state.Record{}); len(got) != 0 {
+		t.Fatalf("a node without a verified bundle applied %d grants", len(got))
+	}
+	if got := a.unlockVisits(state.Record{Ended: true}); len(got) != 0 {
+		t.Fatalf("an ended edge applied %d grants", len(got))
+	}
+}

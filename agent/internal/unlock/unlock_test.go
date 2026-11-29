@@ -12,6 +12,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -198,7 +199,8 @@ var secret = bytes.Repeat([]byte{0x42}, 32)
 
 func params() Params {
 	return Params{Edge: "plant-a", Node: "n1", Targets: map[string]string{"plc-ssh": "plc-operators"}, RequirePIN: true,
-		Secret: func() ([]byte, error) { return secret, nil }}
+		Secret: func() ([]byte, error) { return secret, nil },
+		Judge:  func(person, target, role string, minutes int) error { return nil }}
 }
 
 func fakeClock() *clock.Fake {
@@ -369,7 +371,7 @@ func TestTheChallengeChecksItsInputs(t *testing.T) {
 			_, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:a|b", "plc-ssh", 10, k.line)
 			return err
 		},
-		"a target the ceiling does not allow": func() error {
+		"a target the edge does not have": func() error {
 			_, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "scada-admin", 10, k.line)
 			return err
 		},
@@ -448,5 +450,34 @@ func TestTheStateFileRoundTrips(t *testing.T) {
 	st, err := Read(dir)
 	if err != nil || st.find(nonce) < 0 || len(st.Events) != 1 {
 		t.Fatalf("read back: %v", err)
+	}
+}
+
+func TestTheCeilingJudgesTheChallengeAndTheCode(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	k := newSKEd25519(t)
+	p.Judge = nil
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 10, k.line); err == nil ||
+		!strings.Contains(err.Error(), "no ceiling") {
+		t.Fatalf("a challenge without a ceiling to judge it was taken: %v", err)
+	}
+	p = params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 10)
+	p.Judge = func(person, target, role string, minutes int) error { return fmt.Errorf("no unlock rules") }
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err == nil || !strings.Contains(err.Error(), "ceiling refuses") {
+		t.Fatalf("a code was taken after the ceiling changed to refuse: %v", err)
+	}
+}
+
+// Until edge protocol 1.7 the officer's ceiling has no unlock rules, so the real judge refuses every grant and says
+// why (decision 0030 point 1, KeyClerk 0.30.0).
+func TestTheRealCeilingRefusesEveryUnlockUntilProtocol17(t *testing.T) {
+	ceiling := `{"edge":"plant-a","persons":["op:ann"],"roles":["plc-operators"],"targets":["plc-ssh"],"classes":["low"],"max_lease_hours":24,"max_offline_hours":24,"profile":"basic","serial":1}`
+	err := CeilingJudge(ceiling)("op:ann", "plc-ssh", "plc-operators", 30)
+	if err == nil || !strings.Contains(err.Error(), "no unlock rules") || !strings.Contains(err.Error(), "0.30.0") {
+		t.Fatalf("the ceiling allowed an unlock or did not say why: %v", err)
+	}
+	if err := CeilingJudge("not json")("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
+		t.Fatal("a broken stored ceiling allowed an unlock")
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"relikey/agent/internal/httpx"
+	"relikey/agent/internal/unlock"
 	"relikey/agent/internal/warpgate"
 )
 
@@ -63,6 +64,14 @@ func targets(args []string) error {
 			"(it is idempotent)", err)
 	}
 	printClientKeys(os.Stdout, keys)
+	// phoned unlock (decision 0030): a challenge names a target, the grant carries its role
+	roles := map[string]string{}
+	for _, s := range specs {
+		roles[s.Name] = s.Role
+	}
+	if err := unlock.SaveTargets(c.StateDir, roles); err != nil {
+		return fmt.Errorf("the targets were applied, but the snapshot for phoned unlock was not written: %w", err)
+	}
 	return nil
 }
 

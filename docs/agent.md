@@ -209,6 +209,27 @@ an account the agent does not manage that holds one of those roles is in the dri
 agent governs the union of both sources (full-stack run 2, finding 8). The file is read every tick; one that cannot be
 read or parsed is a note in the drift, never "nothing governed".
 
+## Phoned unlock (decision 0030)
+When the edge cannot reach the core and a person with no live lease needs a target, a second person at the core can
+approve one short access over the phone (contract C-08). The site admin runs the steps in the agent's container:
+
+    relikey-agent unlock-challenge -person op:ANCHOR -target plc-ssh -minutes 30 -ssh-key person.pub
+    printf '%s' 'relikey-unlock-v1|EDGE|NODE|NONCE' | ssh-keygen -Y sign -f PERSONS_SECURITY_KEY -n relikey-unlock > proof.sig
+    relikey-agent unlock-prove -nonce NONCE -proof proof.sig     # prints what the person reads to the approver
+    relikey-agent unlock -nonce NONCE -code CODE                 # the code KeyClerk gave the approver; prints a receipt
+
+- Security keys only (`sk-ssh-ed25519`, `sk-ecdsa` P-256); the presence proof needs a touch and, by default, the
+  key's PIN (`unlock.require_pin`).
+- A right code makes a local visit lease on its own Warpgate account (`unlock-` and the nonce's first 8 characters)
+  for the approved minutes, on the boot clock: a reboot ends it. Three wrong codes drop a challenge; five an hour lock
+  out unlock on that entry for 30 minutes. `unlock-status` lists pending challenges, grants and lock-outs;
+  `unlock-cancel` drops a challenge.
+- Every step is an event in the chain (`relikey.unlock.*.v1`), never the code.
+- Set up in agent.json `unlock` (the node's unlock key and the desk's pinned unlock key, see the configuration
+  reference); `deploy/edge/targets.py` records the targets and their roles.
+- **Refused for now:** the officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
+  ceiling with edge protocol 1.7 (KeyClerk 0.30.0). Until then every challenge is refused, saying so.
+
 ## Metrics
 With each status write (when the status changes, else at the heartbeat) the agent writes `metrics.prom` (Prometheus
 text) beside `status.json`, for a textfile collector or to be copied out; it serves nothing. The names below are a
