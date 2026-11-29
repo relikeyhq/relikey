@@ -109,7 +109,7 @@ options:
                         seed a catalogue entry (risk low|elevated|privileged, default elevated) and a top group
                         carrying it; an edge target names one (repeatable)
   --keyclerk-src KEYCLERK_SRC
-                        a KeyClerk git repository to build v0.29.0 from
+                        a KeyClerk git repository to build v0.29.1 from
   --keyclerk-ref KEYCLERK_REF
                         lab only (with --lab): build KeyClerk from this git ref instead of the pinned tag, tagged
                         localhost/keyclerk:lab-<ref>, to try an unreleased KeyClerk
@@ -148,8 +148,8 @@ options:
 
 ```text
 usage: install.py [-h] --edge EDGE --desk DESK [--desk-ca DESK_CA] [--desk-pin DESK_PIN] --bundle-key BUNDLE_KEY
-                  --officer-key OFFICER_KEY [--sso-provider SSO_PROVIDER] [--engine ENGINE]
-                  [--enrolment-seed-file ENROLMENT_SEED_FILE] [--re-key] [--sso-issuer SSO_ISSUER]
+                  --officer-key OFFICER_KEY [--desk-unlock-key DESK_UNLOCK_KEY] [--sso-provider SSO_PROVIDER]
+                  [--engine ENGINE] [--enrolment-seed-file ENROLMENT_SEED_FILE] [--re-key] [--sso-issuer SSO_ISSUER]
                   [--sso-secret-file SSO_SECRET_FILE] [--sso-client SSO_CLIENT] [--sso-label SSO_LABEL]
                   [--sso-ca SSO_CA] [--ca-bundle CA_BUNDLE] [--warpgate-url WARPGATE_URL]
                   [--enrol-code-file ENROL_CODE_FILE] [--site-keys SITE_KEYS] [--lab]
@@ -190,6 +190,9 @@ options:
   --desk-pin DESK_PIN   or: the SHA-256 pin of the desk's certificate
   --bundle-key BUNDLE_KEY
   --officer-key OFFICER_KEY
+  --desk-unlock-key DESK_UNLOCK_KEY
+                        the desk's unlock key (phoned unlock, decision 0030), as the core's install.py printed it;
+                        without it phoned unlock stays off
   --sso-provider SSO_PROVIDER
   --engine ENGINE
   --enrolment-seed-file ENROLMENT_SEED_FILE

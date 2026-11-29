@@ -2373,6 +2373,91 @@
   ],
   "note": "edge protocol 1.6, section 14: verify_site(sealed, site_key, edge, purpose, now): a provisional replacement is kc-edge-site-v1; a promotion is kc-edge-site-v2 with not_after, after at and at most 24 hours later, refused once now passes it"
  },
+ "ssh_fingerprint": {
+  "cases": [
+   {
+    "expected": {
+     "fingerprint": "SHA256:/p0CbeE3dk2SyW1OXXsThGc12ezDVD8eGw2/vtztDfk",
+     "key_type": "sk-ssh-ed25519@openssh.com"
+    },
+    "name": "sk-ssh-ed25519",
+    "ssh_key": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+   },
+   {
+    "expected": {
+     "fingerprint": "SHA256:PN+mzkK7FcvHuxCaij73cthwudqxLqlnkXfMiO9ZR1Y",
+     "key_type": "sk-ecdsa-sha2-nistp256@openssh.com"
+    },
+    "name": "sk-ecdsa-sha2-nistp256",
+    "ssh_key": "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBC5SY/rbhxU1waht+8VjxbAAD8v7QfL/QbPgnhlaqzX2GgBqD7+lsMuluJ3Fc34NEAPrUDbtfcle7q2d/1NTG7AAAAAEc3NoOg== ann@yubikey bio"
+   },
+   {
+    "expected": {
+     "fingerprint": "SHA256:xWtjdf85Hf9YydYmgfjDz0hCpTg6OA8XgYzL29I8Qko",
+     "key_type": "ssh-ed25519"
+    },
+    "name": "ssh-ed25519",
+    "ssh_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKD ann@laptop"
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "not a key line",
+    "ssh_key": "ssh-ed25519 !!!"
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "a software key labelled as a hardware key",
+    "ssh_key": "sk-ssh-ed25519@openssh.com AAAAC3NzaC1lZDI1NTE5AAAAIGRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKD ann@laptop"
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "an sk-ecdsa line whose blob is sk-ssh-ed25519",
+    "ssh_key": "sk-ecdsa-sha2-nistp256@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo="
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "a truncated sk-ecdsa blob",
+    "ssh_key": "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBC5SY/rbhxU1waht+8VjxbAAD8v7QfL/QbPgnhlaqzX2GgBqD7+lsMuluJ3Fc34NEAPrUDbtfcle7q2d/1NTG7A="
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "an sk-ecdsa point off the curve",
+    "ssh_key": "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0AAAAAEc3NoOg=="
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "an sk key for a web origin",
+    "ssh_key": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAAD2h0dHBzOi8vZXhhbXBsZQ=="
+   },
+   {
+    "expected": {
+     "fingerprint": null,
+     "key_type": null
+    },
+    "name": "trailing bytes after the key",
+    "ssh_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAAAXg="
+   }
+  ],
+  "note": "the OpenSSH SHA256 fingerprint of a public key line: SHA256: and the unpadded base64 of the key blob's SHA-256; null for anything that is not a key line (KeyClerk 0.29.1)"
+ },
  "start_time": {
   "cases": [
    {
@@ -3068,6 +3153,109 @@
    }
   ],
   "note": "kc-unlock-v2: the node (edge_private, desk_public) and the desk (desk_private, edge_public) reach the same code, or both refuse (code null)"
+ },
+ "unlock_binding": {
+  "cases": [
+   {
+    "expected": {
+     "verdict": "bound"
+    },
+    "fingerprint": "SHA256:/p0CbeE3dk2SyW1OXXsThGc12ezDVD8eGw2/vtztDfk",
+    "holds_lease": true,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+    ],
+    "name": "the person's own hardware key, with a lease"
+   },
+   {
+    "expected": {
+     "verdict": "bound"
+    },
+    "fingerprint": "SHA256:PN+mzkK7FcvHuxCaij73cthwudqxLqlnkXfMiO9ZR1Y",
+    "holds_lease": true,
+    "live_keys": [
+     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKD ann@laptop",
+     "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBC5SY/rbhxU1waht+8VjxbAAD8v7QfL/QbPgnhlaqzX2GgBqD7+lsMuluJ3Fc34NEAPrUDbtfcle7q2d/1NTG7AAAAAEc3NoOg== ann@yubikey bio"
+    ],
+    "name": "an sk-ecdsa hardware key, with a lease"
+   },
+   {
+    "expected": {
+     "verdict": "not_enrolled"
+    },
+    "fingerprint": "SHA256:DVrCRtwp48SqScWsVKt36v5+jpxh7O7/V1O6Rsc87G8",
+    "holds_lease": true,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+    ],
+    "name": "another person's key"
+   },
+   {
+    "expected": {
+     "verdict": "no_key"
+    },
+    "fingerprint": "SHA256:/p0CbeE3dk2SyW1OXXsThGc12ezDVD8eGw2/vtztDfk",
+    "holds_lease": true,
+    "live_keys": [],
+    "name": "no enrolled key"
+   },
+   {
+    "expected": {
+     "verdict": "software_key"
+    },
+    "fingerprint": "SHA256:xWtjdf85Hf9YydYmgfjDz0hCpTg6OA8XgYzL29I8Qko",
+    "holds_lease": true,
+    "live_keys": [
+     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKD ann@laptop"
+    ],
+    "name": "a software key"
+   },
+   {
+    "expected": {
+     "verdict": "not_enrolled"
+    },
+    "fingerprint": "SHA256:xWtjdf85Hf9YydYmgfjDz0hCpTg6OA8XgYzL29I8Qko",
+    "holds_lease": true,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAC3NzaC1lZDI1NTE5AAAAIGRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKD ann@laptop"
+    ],
+    "name": "a software key enrolled under a hardware key's label"
+   },
+   {
+    "expected": {
+     "verdict": "no_lease"
+    },
+    "fingerprint": "SHA256:/p0CbeE3dk2SyW1OXXsThGc12ezDVD8eGw2/vtztDfk",
+    "holds_lease": false,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+    ],
+    "name": "no lease for the target"
+   },
+   {
+    "expected": {
+     "verdict": "format"
+    },
+    "fingerprint": "SHA256:abc",
+    "holds_lease": true,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+    ],
+    "name": "not a fingerprint"
+   },
+   {
+    "expected": {
+     "verdict": "format"
+    },
+    "fingerprint": "MD5:aa:bb",
+    "holds_lease": true,
+    "live_keys": [
+     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAABHNzaDo= ann@yubikey 5 nano"
+    ],
+    "name": "an MD5 fingerprint"
+   }
+  ],
+  "note": "what a phoned unlock may be bound to (the phoned-unlock binding, KeyClerk 0.29.1): bound, or the first of format, no_key, not_enrolled, software_key, no_lease, for the person's live key lines, the request's fingerprint and whether they hold a lease for the target at this edge now; the desk and the checking signer refuse unless bound"
  },
  "verifier": {
   "cases": [

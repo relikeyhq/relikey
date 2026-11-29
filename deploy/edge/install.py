@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 KEYS = "keys"                  # deploy/secrets/keys: the agent's writable key directory, /etc/relikey/keys (#134)
 KEY = f"{KEYS}/enrolment.key"
+UNLOCK_KEY = f"{KEYS}/unlock.key"   # this node's phoned-unlock key, P-256 (decision 0030; kc-unlock-v2)
 LEGACY_KEY = "enrolment.key"   # before #134: a single read-only file mount, where a rotation could not finish
 COMPOSE = ROOT / "deploy" / "edge" / "compose.yaml"
 COMPOSE_LAB = ROOT / "deploy" / "edge" / "compose.lab.yaml"
@@ -81,7 +82,8 @@ def write(name: str, text: str, owner: int | None = AGENT_UID) -> Path:
     return p
 
 
-AGENT_READS = ("agent.json", KEYS, KEY, "warpgate.token")   # compose.yaml: mounted into the agent (AGENT_UID)
+AGENT_READS = ("agent.json", KEYS, KEY, UNLOCK_KEY,
+               "warpgate.token")   # compose.yaml: mounted into the agent (AGENT_UID)
 # Mounted into the agent too, but not secret: written 0644, so the agent reads them as "other" under any engine and
 # owner mode (rc.3 walk R3: desk-ca.pem, 0600 and the installing user's on rootless podman, stopped the agent).
 AGENT_PUBLIC = ("desk-ca.pem", "governed-roles.json")
@@ -491,6 +493,67 @@ def move_keys_main(argv: list[str]) -> int:
     return 0
 
 
+def new_unlock_key() -> str:
+    """A software P-256 unlock key as the agent reads it (relikey-agent unlock-keygen): its scalar in 64 hex."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    return format(ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value, "064x")
+
+
+def unlock_public(scalar_hex: str) -> str:
+    """The public half as KeyClerk writes it: the uncompressed SEC1 point (65 bytes), base64url without padding."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    k = ec.derive_private_key(int(scalar_hex.strip(), 16), ec.SECP256R1())
+    raw = k.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def check_desk_unlock_key(s: str) -> str:
+    """The desk's unlock key as GET /edge-key gives it (unlock_key, kc-unlock-v2): an uncompressed P-256 point."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    why = ("--desk-unlock-key: the desk's unlock key as the core's install.py printed it (GET /api/v1/edge-key, "
+           "unlock_key): 87 base64url characters, an uncompressed P-256 point")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{87}", s or ""):
+        sys.exit(why)
+    raw = base64.urlsafe_b64decode(s + "=")
+    if len(raw) != 65 or raw[0] != 4:
+        sys.exit(why)
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
+    except ValueError:
+        sys.exit(why)
+    return s
+
+
+def unlock_key_main(argv: list[str]) -> int:
+    """Phoned unlock on an edge installed before it (decision 0030): makes this node's unlock key if it has none,
+    pins the desk's unlock key in agent.json, and prints the node's unlock key for the officer's rotation statement."""
+    a = argparse.ArgumentParser(prog="install.py unlock-key", description=unlock_key_main.__doc__)
+    a.add_argument("--desk-unlock-key", required=True,
+                   help="the desk's unlock key, as the core's install.py printed it")
+    a.add_argument("--engine", default="podman")
+    o = a.parse_args(argv)
+    desk = check_desk_unlock_key(o.desk_unlock_key)
+    cfg_file = SECRETS / "agent.json"
+    try:
+        cfg = json.loads(read_agent_file(o.engine, cfg_file))
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        sys.exit(f"{cfg_file}: {e}; install the edge first (python deploy/edge/install.py ...)")
+    keys_dir()
+    made = not is_there(SECRETS / UNLOCK_KEY)
+    if made:
+        write(UNLOCK_KEY, new_unlock_key() + "\n")
+    scalar = read_agent_file(o.engine, SECRETS / UNLOCK_KEY)
+    cfg["unlock"] = {**cfg.get("unlock", {}), "key_file": "/etc/relikey/" + UNLOCK_KEY, "desk_key": desk}
+    write("agent.json", json.dumps(cfg, indent=1) + "\n")
+    fix_owners(o.engine)
+    print(f"this node's unlock key{' (new)' if made else ''}: {unlock_public(scalar)}\n"
+          "the desk learns it from a rotation statement naming it (the officer proposes rotate_edge with --unlock-key, "
+          "the edge cosigns with relikey-agent cosign -unlock-key /etc/relikey/" + UNLOCK_KEY + "); then: "
+          f"{o.engine} compose -f {COMPOSE.relative_to(ROOT).as_posix()} up -d --force-recreate agent")
+    return 0
+
+
 NEEDS = {"yaml": "pyyaml", "cryptography": "cryptography"}   # imported where they are used, so checked first
 
 
@@ -511,6 +574,8 @@ def main() -> int:
     require_modules()
     if sys.argv[1:2] == ["enrol"]:
         return enrol_main(sys.argv[2:])
+    if sys.argv[1:2] == ["unlock-key"]:
+        return unlock_key_main(sys.argv[2:])
     if sys.argv[1:2] == ["move-keys"]:
         return move_keys_main(sys.argv[2:])
     if sys.argv[1:2] == ["site-keys"]:
@@ -522,6 +587,8 @@ def main() -> int:
     a.add_argument("--desk-pin", help="or: the SHA-256 pin of the desk's certificate")
     a.add_argument("--bundle-key", required=True)
     a.add_argument("--officer-key", required=True)
+    a.add_argument("--desk-unlock-key", help="the desk's unlock key (phoned unlock, decision 0030), as the core's "
+                                             "install.py printed it; without it phoned unlock stays off")
     a.add_argument("--sso-provider", default="keycloak")
     a.add_argument("--engine", default="podman")
     a.add_argument("--enrolment-seed-file", help="reuse this enrolment seed (64 hex) instead of a new one")
@@ -605,6 +672,8 @@ def main() -> int:
     keys_dir()
     (SECRETS / LEGACY_KEY).unlink(missing_ok=True)   # --re-key over an install from before #134
     write(KEY, seed.hex() + "\n")
+    if o.re_key or not is_there(SECRETS / UNLOCK_KEY):   # a new identity gets a new unlock key with its enrolment key
+        write(UNLOCK_KEY, new_unlock_key() + "\n")
     # Warpgate's first setup, in its own volume; its certificate becomes the agent's pin.
     # The built-in admin's password goes through the environment, never argv (any local user reads /proc/*/cmdline:
     # stack attack 2026-10-25, E2). It is random and kept nowhere: the agent works with the admin token.
@@ -697,6 +766,9 @@ def main() -> int:
                         "sso_provider": o.sso_provider,
                         "governed_roles_file": "/etc/relikey/governed-roles.json"},   # targets.py fills it (finding 8)
            "fleet": {"url": o.desk},              # the fleet service's report route, on the front's edge-facing name (0026)
+           # phoned unlock (decision 0030): on when the desk's unlock key is pinned too
+           "unlock": {"key_file": "/etc/relikey/" + UNLOCK_KEY,
+                      "desk_key": check_desk_unlock_key(o.desk_unlock_key) if o.desk_unlock_key else ""},
            "tick_seconds": 15, "pull_seconds": 60, "grace_seconds": 5}
     write("agent.json", json.dumps(cfg, indent=1) + "\n")
     governed = SECRETS / "governed-roles.json"
@@ -709,6 +781,11 @@ def main() -> int:
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
     print(f"edge {o.edge}: enrol this enrolment key at the desk (officer and edge both sign the statement):\n  {pub}")
+    print(f"and name this node's unlock key in the statement (--unlock-key, phoned unlock):\n  "
+          f"{unlock_public(read_agent_file(o.engine, SECRETS / UNLOCK_KEY))}")
+    if not o.desk_unlock_key:
+        print("phoned unlock stays off until the desk's unlock key is pinned: "
+              "install.py unlock-key --desk-unlock-key KEY")
     if o.enrol_code_file:
         enrol_by_code(o.enrol_code_file, seed)
     files = [COMPOSE] + ([COMPOSE_LAB] if o.lab else [])

@@ -440,8 +440,9 @@ func run(args []string, once bool) error {
 		Tick: time.Duration(c.TickSeconds) * time.Second, Pull: time.Duration(c.PullSeconds) * time.Second,
 		Grace: time.Duration(c.GraceSeconds) * time.Second, Wait: wait, MetricsDir: c.MetricsDir,
 	}
-	a.Events = os.Stdout        // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
-	if c.Unlock.KeyFile != "" { // phoned unlock (decision 0030): the commands and the tick share the state directory
+	a.Events = os.Stdout // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
+	// phoned unlock (decision 0030), on when both keys are set: the commands and the tick share state_dir
+	if c.Unlock.KeyFile != "" && c.Unlock.DeskKey != "" {
 		a.UnlockDir = c.StateDir
 		a.UnlockSetup = func(st *unlock.State) (unlock.Params, error) { return unlockSetup(c, st) }
 	}

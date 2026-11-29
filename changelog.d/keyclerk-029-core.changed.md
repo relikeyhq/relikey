@@ -1,4 +1,4 @@
-- The core runs KeyClerk 0.29.0 (signed tag c611f71): the checking signer holds the edges' bundle key and computes
+- The core runs KeyClerk 0.29.1 (signed tag 37144b2): the checking signer holds the edges' bundle key and computes
   every phoned unlock code, and leases name bastion accounts only from the reconciler's sealed identity map. The
   installer writes `identity.pub` (the public half of `mark.key`), which the signer pins with `--identity-key`.
   Upgrading a core: update the checkout, then run `install.py upgrade-0.29` before starting the new images; it moves
