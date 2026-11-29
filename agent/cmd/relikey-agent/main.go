@@ -441,7 +441,7 @@ func run(args []string, once bool) error {
 		Grace: time.Duration(c.GraceSeconds) * time.Second, Wait: wait, MetricsDir: c.MetricsDir,
 	}
 	a.Events = os.Stdout        // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
-	if c.Unlock.KeyFile != "" { // phoned unlock (decision 0030): the commands and the tick share the state directory
+	if c.Unlock.KeyFile != "" && c.Unlock.DeskKey != "" { // phoned unlock (decision 0030): commands and tick share state_dir
 		a.UnlockDir = c.StateDir
 		a.UnlockSetup = func(st *unlock.State) (unlock.Params, error) { return unlockSetup(c, st) }
 	}

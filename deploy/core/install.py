@@ -443,13 +443,17 @@ def main() -> int:
     else:
         subprocess.run(compose + ["up", "-d", "--no-recreate", "reconcile"], check=True)
 
-    bundle_key = ""
+    bundle_key, unlock_key = "", ""
+    # the desk's bundle key, and its unlock key for phoned unlock (decision 0030; kc-unlock-v2), one per line
     probe = ("import json,urllib.request;r=urllib.request.Request('http://127.0.0.1:8091/api/v1/edge-key',"
-             f"headers={{'Host':'{hosts[2]}'}});print(json.load(urllib.request.urlopen(r,timeout=5))['key'])")
+             f"headers={{'Host':'{hosts[2]}'}});d=json.load(urllib.request.urlopen(r,timeout=5));"
+             "print(d['key']);print(d.get('unlock_key') or '')")
     for _ in range(40):
         r = subprocess.run(compose + ["exec", "-T", "desk", "python", "-c", probe], capture_output=True, text=True)
-        if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{64}", r.stdout.strip()):
-            bundle_key = r.stdout.strip()
+        lines = r.stdout.split()
+        if r.returncode == 0 and lines and re.fullmatch(r"[0-9a-f]{64}", lines[0]):
+            bundle_key = lines[0]
+            unlock_key = lines[1] if len(lines) > 1 and re.fullmatch(r"[A-Za-z0-9_-]{87}", lines[1]) else ""
             break
         time.sleep(3)
     pin = leaf_pin((SECRETS / "front.crt").read_text(encoding="utf-8"))
@@ -461,10 +465,12 @@ def main() -> int:
                        + (["--lab"] if o.lab else []), check=True)
     print(f"core up: broker https://{hosts[0]}{suffix}, desk https://{hosts[1]}{suffix}, edges https://{hosts[2]}{suffix}")
     print(f"the desk's bundle key: {bundle_key or 'not read yet: the desk is still starting; GET /api/v1/edge-key'}")
+    print(f"the desk's unlock key (phoned unlock): {unlock_key or 'not read: GET /api/v1/edge-key, unlock_key'}")
     print(f"the front's certificate pin: {pin}" + (f"  (or the CA: {shown(ca)})" if ca.exists() else ""))
     print(f"an edge reaches two names: the broker's ({hosts[0]}, Warpgate's OIDC issuer) and the edge-facing one:")
     print("  python deploy/edge/install.py --edge <name> --desk https://" + hosts[2] + suffix +
-          f" --desk-pin {pin} --bundle-key {bundle_key or '<bundle key>'} --officer-key <the edge officer's key>")
+          f" --desk-pin {pin} --bundle-key {bundle_key or '<bundle key>'} --officer-key <the edge officer's key>"
+          + (f" --desk-unlock-key {unlock_key}" if unlock_key else ""))
     print(f"first sign-in: the people seeded, temporary passwords in {shown(SECRETS / 'people.json')};"
           " each sets a password and registers a passkey. Then remove the bootstrap admin (deploy/core/README.md).")
     return 0
