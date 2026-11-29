@@ -64,6 +64,9 @@ func TestAPhonedUnlockGrantReachesWarpgate(t *testing.T) {
 		_, role := v["unlock-abcdefgh"]["plc-operator"]
 		return role && slices.Contains(r.wg.Keys("unlock-abcdefgh"), line)
 	})
+	if got := r.wg.DescriptionOf("unlock-abcdefgh"); got != apply.Marker+apply.PersonSep+"op:ann" {
+		t.Fatalf("the unlock account does not name its person: %q", got)
+	}
 	r.eventually("the grant's event is in the chain", func() bool {
 		r.mu.Lock()
 		defer r.mu.Unlock()

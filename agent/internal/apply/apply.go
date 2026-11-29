@@ -24,6 +24,30 @@ import (
 // it (installers, break-glass, anything an operator made) are never touched.
 const Marker = "relikey-managed: do not edit, the edge agent owns this user"
 
+// PersonSep follows the marker on an account the agent made for one person (a visit lease or a phoned unlock,
+// decision 0030 point 1), where the bastion keeps descriptions: "<Marker> | person: <anchor>".
+const PersonSep = " | person: "
+
+// Managed says whether a description is the agent's: the marker alone, or the marker and a person who is a
+// plain anchor. Anything else (another text after the marker, a control character) is not the agent's.
+func Managed(description string) bool {
+	if description == Marker {
+		return true
+	}
+	p, ok := strings.CutPrefix(description, Marker+PersonSep)
+	return ok && plainAnchor(p)
+}
+
+// plainAnchor is a person's anchor fit for a description: scheme:value, at most 200 characters, no control
+// characters and no separator.
+func plainAnchor(s string) bool {
+	scheme, value, ok := strings.Cut(s, ":")
+	if !ok || scheme == "" || value == "" || len(s) > 200 || strings.Contains(s, "|") {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
 // Desired is what the live leases ask of the bastion.
 type Desired struct {
 	Users map[string]*DesiredUser // by username
@@ -38,7 +62,10 @@ type Desired struct {
 
 type DesiredUser struct {
 	Email string
-	Roles map[string]time.Time // role name -> when the last lease granting it ends
+	// Person is the anchor of the one person a visit lease (or a phoned unlock) made this account for; it goes into
+	// the account's description where the bastion keeps one. Empty for accounts of ordinary leases.
+	Person string
+	Roles  map[string]time.Time // role name -> when the last lease granting it ends
 	// MaxSession is the longest a session may run on a target the role reaches: the
 	// most generous live lease for that role; 0 means no cap (max_session_hours unset).
 	MaxSession map[string]time.Duration
@@ -136,6 +163,9 @@ func FromLive(leases []kcedge.Lease, visits []kcedge.VisitLease) Desired {
 		if u == nil {
 			u = newUser()
 			d.Users[v.Username] = u
+		}
+		if plainAnchor(v.Person) {
+			u.Person = v.Person
 		}
 		u.Keys[key] = true
 		if v.Ends.After(u.Roles[v.Role]) {
@@ -248,7 +278,7 @@ func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
 		byUser[s.AccountID] = append(byUser[s.AccountID], s)
 	}
 	for _, u := range users {
-		if u.Description != Marker {
+		if !Managed(u.Description) {
 			o.Unmanaged[u.Name] = true
 			o.unmanagedIDs[u.Name] = u.ID
 			continue
@@ -388,7 +418,9 @@ type Action struct {
 	Key      string    `json:"key,omitempty"`
 	// Credential is a password, one-time-password seed or certificate to remove (DeleteCredential).
 	Credential bastion.Credential `json:"credential,omitzero"`
-	Why        string             `json:"why"`
+	// Person is the anchor CreateUser writes beside the marker, where the bastion keeps descriptions.
+	Person string `json:"person,omitempty"`
+	Why    string `json:"why"`
 }
 
 func (a Action) String() string {
@@ -521,7 +553,7 @@ func Compute(d Desired, o *Observed, provider string) Plan {
 		ou := o.Managed[name]
 		uid := ""
 		if ou == nil {
-			add(Action{Kind: CreateUser, Username: name, Why: "a live lease"})
+			add(Action{Kind: CreateUser, Username: name, Person: du.Person, Why: "a live lease"})
 		} else {
 			uid = ou.ID
 		}
@@ -637,7 +669,11 @@ func run(ctx context.Context, bas bastion.Admin, provider string, a Action, crea
 	case DeleteUser:
 		return ignoreNotFound(bas.DeleteAccount(ctx, a.UserID))
 	case CreateUser:
-		u, err := bas.CreateAccount(ctx, a.Username, Marker)
+		desc := Marker
+		if d, ok := bas.(bastion.Describer); ok && d.DescribesAccounts() && plainAnchor(a.Person) {
+			desc = Marker + PersonSep + a.Person
+		}
+		u, err := bas.CreateAccount(ctx, a.Username, desc)
 		if err != nil {
 			return err
 		}

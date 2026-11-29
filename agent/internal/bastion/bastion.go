@@ -78,6 +78,13 @@ type Session struct {
 	Targets   []TargetSession
 }
 
+// Describer is an adapter whose bastion keeps a free-text description on each account the agent can write to: the
+// agent then names the person an account is for beside its managed marker (decision 0030 point 1). Optional: a
+// bastion without such a field leaves the person to the event chain.
+type Describer interface {
+	DescribesAccounts() bool
+}
+
 // Admin is what the agent needs from a bastion. Every call is idempotent from the caller's side: a removal of
 // something already gone returns an error for which NotFound is true, and the agent treats it as done.
 type Admin interface {

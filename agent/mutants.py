@@ -134,6 +134,17 @@ MUTANTS = [
      "if g, ok := ou.Roles[role]; ok && g.Active {", "if g, ok := ou.Roles[role]; ok && g.Active && false {"),
     ("a lease already ended is reported as a removal", Path("internal/agent") / "agent.go",
      "if !live || (!d.Now.IsZero() && !end.After(d.Now)) {", "if !live {"),
+    # the person on a bastion account (decision 0030 point 1)
+    ('the agent manages accounts it did not make', Path('internal/apply') / 'apply.go',
+     '\t\tif !Managed(u.Description) {', '\t\tif !Managed(u.Description) && false {'),
+    ('any text after the marker counts as a person', Path('internal/apply') / 'apply.go',
+     '\treturn ok && plainAnchor(p)', '\treturn ok && (plainAnchor(p) || true)'),
+    ('a person with a separator is a plain anchor', Path('internal/apply') / 'apply.go',
+     '|| strings.Contains(s, "|") {', '|| strings.Contains(s, "|") && false {'),
+    ('a person with a control character is a plain anchor', Path('internal/apply') / 'apply.go',
+     '\treturn !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })', '\treturn true || !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })'),
+    ('an account made for a person does not name the person', Path('internal/apply') / 'apply.go',
+     'ok && d.DescribesAccounts() && plainAnchor(a.Person) {', 'ok && d.DescribesAccounts() && plainAnchor(a.Person) && false {'),
     # phoned unlock in the tick and the ceiling (decision 0030)
     ('self-service unlock works with the option off', Path("cmd/relikey-agent") / 'unlock.go',
      '\t\tif !c.Unlock.SelfService {', '\t\tif false {'),
