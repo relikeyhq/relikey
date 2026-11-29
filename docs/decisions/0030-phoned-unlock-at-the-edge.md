@@ -1,9 +1,8 @@
 # 0030: Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key
 
-- Status: proposed (draft 3, 2026-11-29); the edge half is built on it, the maintainer accepts after reading it.
-  Draft 1 had a prior-art pass and an adversarial review the same day; draft 2 took its findings and the maintainer's
-  answers (who runs it, which keys); draft 3 the PIN by default, the node in every record, the receipt's construction
-  and KeyClerk's plan (0.29.1).
+- Status: accepted (maintainer, 2026-11-29), draft 4. Draft 1 had a prior-art pass and an adversarial review the
+  same day; drafts 2 and 3 took its findings and the maintainer's answers; draft 4 the maintainer's review: the
+  person's anchor on the bastion account (point 1), break-glass next (point 9).
 - Date: 2026-11-29
 - Builds on: 0006 (working without a network), 0007 (visit windows, the edge's time), 0010 (Keycloak and Warpgate),
   0011 (the agent), 0013 (break-glass), 0028 (the spare's promotion); KeyClerk 0014c (phoned unlock is KeyClerk's)
@@ -39,8 +38,11 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
 
 ## Decision
 1. **The grant is a local visit lease on its own account.** A correct code makes the agent hold a visit lease of its
-   own making: one dedicated Warpgate account per unlock (`unlock-` and the nonce's first 8 characters, never a name
-   anyone types), holding only the person's key and the target's role narrowed to that one target. Its window runs on
+   own making: one dedicated account on the bastion per unlock (`unlock-` and the nonce's first 8 characters, never a
+   name anyone types), holding only the person's key and the target's role narrowed to that one target. The bastion
+   adapter writes the person's anchor into the account's descriptive field, beside the agent's managed marker, where
+   the bastion has such a field; an adapter declares whether it has one (a bastion capability, as the agent declares
+   the others), so an auditor sees the person in the bastion itself, and the event chain stays the record either way. Its window runs on
    the boot clock of the boot that granted it, from the code's entry for the code's minutes; a reboot ends it (the
    boot id changes), so no wall clock set back can stretch it. The tick applies it beside the bundle's visit leases
    whether or not anything else is live after a reboot or an expired bundle, never on an ended edge or a node that
@@ -107,7 +109,8 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    being copied, not from being used by root.
 9. **What it is not.** No broker account is made or changed offline. No unlock without the node's unlock key, the
    pinned desk key, an enrolled hardware key and its presence proof. One target's role, inside the ceiling. Not
-   break-glass (C-09, its own decision).
+   break-glass (C-09, its own decision, #207), which comes right after 0.4.0 (maintainer, 2026-11-29): a site whose
+   approvers cannot be reached needs it soon after this.
 10. **Upstream asks (KeyClerk).** (a) A precondition: check `key_fingerprint` against the person's enrolled hardware
    keys, and that the person exists and is allowed the target, before reading a code; say why when not. (b) Keep the
    nonce and the full fingerprint in the unlock's record (today 24 characters, no nonce). (c) An optional `unlocks`
