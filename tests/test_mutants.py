@@ -54,7 +54,7 @@ def _in_package(pkg):
     ("agent/internal/kcedge/kcedge_test.go", "agent/internal/kcedge"),       # a weakened test
     ("fleet/internal/page/page_test.go", "fleet/internal/page"),
     # test data, which the clock's tests read too (KeyClerk's time vectors)
-    ("agent/internal/kcedge/testdata/edge.json", ("agent/internal/kcedge", "agent/internal/clock")),
+    ("agent/internal/kcedge/testdata/edge.json", ("agent/internal/kcedge", "agent/internal/clock", "agent/internal/unlock")),
     ("fleet/internal/page/testdata/browser_ceremony.py", "fleet/internal/page"),
     ("brand/mark/geometry.json", "agent/internal/agent"),                    # read by a test from outside
 ])

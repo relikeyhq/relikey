@@ -30,8 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 CORE = ROOT / "deploy" / "core"
-KEYCLERK_VERSION = "0.29.0"                      # model/components.yaml, id clerk
-KEYCLERK_COMMIT = "c611f716a03e7ce8b92a0e7ae6a14b0f49f14185"   # the signed tag v0.29.0 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
+KEYCLERK_VERSION = "0.29.1"                      # model/components.yaml, id clerk
+KEYCLERK_COMMIT = "37144b236a25b1a2dca038904e5b8bdcc5af1068"   # the signed tag v0.29.1 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
 KEYCLERK_UID = 10001
 HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 

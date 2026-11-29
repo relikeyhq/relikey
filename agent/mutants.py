@@ -537,6 +537,7 @@ TEST_INPUTS = {
     "fleet/internal/fleet": ("deploy/edge/install.py",),      # enrolled_test.go: the edge installer's enrolment
     "agent/internal/clock": ("agent/internal/kcedge/testdata/edge.json",),   # vectors_test.go: KeyClerk's time vectors
     "agent/cmd/relikey-agent": ("agent/internal/kcedge/testdata/site.json",),   # promote_test.go: the site vectors
+    "agent/internal/unlock": ("agent/internal/kcedge/testdata/edge.json",),   # vectors_test.go: KeyClerk's fingerprints
 }
 
 
