@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -298,10 +299,14 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 		return nil, fmt.Errorf("%s (the code binds edge, node, person, key, target, nonce and minutes: check the approver entered "+
 			"the same minutes)", reason)
 	}
+	receipt, err := Receipt(secret, p.Edge, p.Node, ch.Person, ch.Fingerprint, ch.Target, nonce, minutes, want)
+	if err != nil {
+		return nil, err
+	}
 	st.Pending = slices.Delete(st.Pending, i, i+1)
 	g := Grant{Account: "unlock-" + strings.ToLower(nonce[:8]), Person: ch.Person, Target: ch.Target,
 		Role: p.Targets[ch.Target], Key: ch.Key, Fingerprint: ch.Fingerprint, Nonce: nonce, Minutes: minutes,
-		Receipt: Receipt(secret, p.Edge, p.Node, ch.Person, ch.Fingerprint, ch.Target, nonce, minutes, want),
+		Receipt: receipt,
 		From:    now(c), GrantedAt: c.Now()}
 	st.Grants = append(st.Grants, g)
 	st.event(c, p, Event{Kind: "granted", Entry: entry, Person: g.Person, Target: g.Target, Fingerprint: g.Fingerprint,
@@ -323,11 +328,16 @@ func Cancel(st *State, c clock.Clock, p Params, nonce string) error {
 
 // Receipt is what the person reads back to the approver after a right code (decision 0030 point 5); KeyClerk
 // computes it the same way from the same secret.
-func Receipt(secret []byte, edge, node, person, fingerprint, target, nonce string, minutes int, code string) string {
+func Receipt(secret []byte, edge, node, person, fingerprint, target, nonce string, minutes int, code string) (string, error) {
+	fields := []string{UnlockReceiptContext, edge, node, person, fingerprint, target, nonce, strconv.Itoa(minutes), code}
+	for _, f := range fields {
+		if f == "" || strings.ContainsAny(f, "|\r\n") {
+			return "", errors.New("a receipt field is non-empty text without | or a line break")
+		}
+	}
 	m := hmac.New(sha256.New, secret)
-	m.Write([]byte(strings.Join([]string{UnlockReceiptContext, edge, node, person, fingerprint, target, nonce,
-		strconv.Itoa(minutes), code}, "|")))
-	return base32.StdEncoding.EncodeToString(m.Sum(nil))[:6]
+	m.Write([]byte(strings.Join(fields, "|")))
+	return base32.StdEncoding.EncodeToString(m.Sum(nil))[:6], nil
 }
 
 // UnlockReceiptContext labels the receipt's HMAC.

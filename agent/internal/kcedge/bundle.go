@@ -143,6 +143,8 @@ type CeilingEntry struct {
 	Targets []string `json:"targets"`
 	Class   string   `json:"class"`
 	Hours   int64    `json:"hours"`
+	// Minutes is a phoned unlock's length (kind unlock, edge protocol 1.7); absent for the other kinds.
+	Minutes *int64 `json:"minutes,omitempty"`
 	// AttestedProfile is the edge's attested profile (visit leases only).
 	AttestedProfile string `json:"attested_profile,omitempty"`
 }
@@ -169,6 +171,8 @@ type Applied struct {
 	// Ceiling is the sealed ceiling the leases were held against, for the agent's notes on it (CeilingNotes); not part
 	// of the conformance output.
 	Ceiling Object `json:"-"`
+	// UnlockLimits is the bundle's unlock_limits (edge protocol 1.7), nil when it carries none.
+	UnlockLimits *UnlockLimits `json:"-"`
 }
 
 // Refusal lists every reason a bundle was refused.
@@ -273,6 +277,39 @@ const (
 // null, why 1 to 4 non-empty texts of at most 200 characters. It informs and never grants, but a malformed one, null
 // included, refuses the whole bundle, as keyclerk.edge.dropped_errors does. Characters are counted as Python counts
 // them (code points).
+// UnlockLimits is the bundle's optional unlock_limits member (edge protocol 1.7): the longest phoned unlock and the
+// unlocks per hour the core allows this node. They only tighten: the node applies the smaller of these and its own.
+type UnlockLimits struct {
+	MaxMinutes int64
+	PerHour    int64
+}
+
+// unlockLimitsError checks unlock_limits: absent is fine (the node keeps its own limits); present it is exactly
+// {max_minutes 1..1440, per_hour 1..60}, and anything else, null included, refuses the bundle.
+func unlockLimitsError(obj Object) string {
+	v, present := obj["unlock_limits"]
+	if !present {
+		return ""
+	}
+	if _, ok := unlockLimitsOf(v); !ok {
+		return "unlock_limits: exactly {max_minutes 1 to 1440, per_hour 1 to 60}"
+	}
+	return ""
+}
+
+func unlockLimitsOf(v Value) (*UnlockLimits, bool) {
+	m, ok := v.(Object)
+	if !ok || !sameKeys(m, []string{"max_minutes", "per_hour"}) {
+		return nil, false
+	}
+	mx, ok1 := asInt(m["max_minutes"])
+	ph, ok2 := asInt(m["per_hour"])
+	if !ok1 || !ok2 || mx < 1 || mx > 1440 || ph < 1 || ph > 60 {
+		return nil, false
+	}
+	return &UnlockLimits{MaxMinutes: mx, PerHour: ph}, true
+}
+
 func droppedError(obj Object) string {
 	v, present := obj["dropped"]
 	if !present {
@@ -339,6 +376,9 @@ func open(s Sealed, pins Pins) (*opened, error) {
 		return nil, refuse(why)
 	}
 	if why := droppedError(obj); why != "" {
+		return nil, refuse(why)
+	}
+	if why := unlockLimitsError(obj); why != "" {
 		return nil, refuse(why)
 	}
 	return &opened{b: b, obj: obj, issued: issued, governed: governed}, nil
@@ -523,6 +563,9 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 	age := now.Sub(o.issued)
 	out := &Applied{Leases: []Lease{}, VisitLeases: []VisitLease{}, Revoked: *b.Revoked, RefusedByCeiling: []string{},
 		GovernedRoles: o.governed, Ceiling: doc}
+	if v, ok := o.obj["unlock_limits"]; ok {
+		out.UnlockLimits, _ = unlockLimitsOf(v)
+	}
 	for _, x := range *b.Leases {
 		from, err1 := ParseTime(x.From)
 		until, err2 := ParseTime(x.Until)
@@ -642,10 +685,24 @@ func CheckCeiling(edgeID, officerHex string, sealed Value, floor int64) ([]strin
 		}
 		return []string{"the ceiling: " + err.Error()}, nil
 	}
-	if !sameKeys(c, ceilingKeys) {
-		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ")}, nil
+	base := c
+	if _, has := c["unlock"]; has {
+		base = make(Object, len(c))
+		for k, v := range c {
+			if k != "unlock" {
+				base[k] = v
+			}
+		}
+	}
+	if !sameKeys(base, ceilingKeys) {
+		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ") + ", and optionally unlock"}, nil
 	}
 	var errs []string
+	if u, has := c["unlock"]; has {
+		if why := unlockRulesError(u); why != "" {
+			errs = append(errs, why)
+		}
+	}
 	if c["edge"] != edgeID {
 		errs = append(errs, "the ceiling names another edge")
 	}
@@ -755,4 +812,24 @@ func floorDiv(a, b int64) int64 {
 		q--
 	}
 	return q
+}
+
+// unlockRulesError checks the ceiling's optional unlock member (edge protocol 1.7): exactly {persons, roles, targets,
+// max_minutes, basic}, targets not empty, max_minutes 1 to 1440, basic a boolean.
+func unlockRulesError(v Value) string {
+	const shape = "unlock: exactly {persons, roles, targets (not empty), max_minutes 1 to 1440, basic true or false}"
+	m, ok := v.(Object)
+	if !ok || !sameKeys(m, []string{"basic", "max_minutes", "persons", "roles", "targets"}) {
+		return shape
+	}
+	if !strs(m["persons"]) || !strs(m["roles"]) || !strs(m["targets"]) || len(m["targets"].([]Value)) == 0 {
+		return shape
+	}
+	if mx, ok := asInt(m["max_minutes"]); !ok || mx < 1 || mx > 1440 {
+		return shape
+	}
+	if _, ok := m["basic"].(bool); !ok {
+		return shape
+	}
+	return ""
 }

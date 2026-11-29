@@ -233,7 +233,7 @@ func TestAnUnlockGrantsOnceForItsMinutes(t *testing.T) {
 	if g.Account != "unlock-"+strings.ToLower(ch.Nonce[:8]) || g.Role != "plc-operators" || g.Minutes != 20 || len(g.Receipt) != 6 {
 		t.Fatalf("grant %+v", g)
 	}
-	if g.Receipt != Receipt(secret, "plant-a", "n1", "op:ann", ch.Fingerprint, "plc-ssh", ch.Nonce, 20, code) {
+	if r, _ := Receipt(secret, "plant-a", "n1", "op:ann", ch.Fingerprint, "plc-ssh", ch.Nonce, 20, code); g.Receipt != r {
 		t.Fatal("the receipt is not the documented construction")
 	}
 	v := VisitLeases(Live(st, c), c)
@@ -469,13 +469,23 @@ func TestTheCeilingJudgesTheChallengeAndTheCode(t *testing.T) {
 	}
 }
 
-// Until edge protocol 1.7 the officer's ceiling has no unlock rules, so the real judge refuses every grant and says
-// why (decision 0030 point 1, KeyClerk 0.30.0).
-func TestTheRealCeilingRefusesEveryUnlockUntilProtocol17(t *testing.T) {
+// A ceiling without unlock rules (edge protocol 1.7) refuses every grant and says why; one with them allows the
+// person it names, for at most its minutes (decision 0030 point 1, KeyClerk 0.30.0).
+func TestTheRealCeilingJudgesUnlocksByItsUnlockRules(t *testing.T) {
 	ceiling := `{"edge":"plant-a","persons":["op:ann"],"roles":["plc-operators"],"targets":["plc-ssh"],"classes":["low"],"max_lease_hours":24,"max_offline_hours":24,"profile":"basic","serial":1}`
 	err := CeilingJudge(ceiling)("op:ann", "plc-ssh", "plc-operators", 30)
-	if err == nil || !strings.Contains(err.Error(), "no unlock rules") || !strings.Contains(err.Error(), "0.30.0") {
+	if err == nil || !strings.Contains(err.Error(), "allows no phoned unlock") {
 		t.Fatalf("the ceiling allowed an unlock or did not say why: %v", err)
+	}
+	withRules := strings.Replace(ceiling, `"edge":"plant-a",`, `"edge":"plant-a","unlock":{"basic":true,"max_minutes":30,"persons":["op:ann"],"roles":[],"targets":["plc-ssh"]},`, 1)
+	if err := CeilingJudge(withRules)("op:ann", "plc-ssh", "plc-operators", 30); err != nil {
+		t.Fatalf("the unlock rules name ann for 30 minutes: %v", err)
+	}
+	if err := CeilingJudge(withRules)("op:ann", "plc-ssh", "plc-operators", 31); err == nil || !strings.Contains(err.Error(), "longest phoned unlock") {
+		t.Fatalf("31 minutes past a 30-minute rule: %v", err)
+	}
+	if err := CeilingJudge(withRules)("op:bob", "plc-ssh", "plc-operators", 10); err == nil {
+		t.Fatal("a person the unlock rules do not name was allowed")
 	}
 	if err := CeilingJudge("not json")("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
 		t.Fatal("a broken stored ceiling allowed an unlock")
