@@ -42,7 +42,8 @@ class Broker:
             n = path.split("=", 1)[1]
             return 200, ([{"id": self.clients[n], "clientId": n}] if n in self.clients else [])
         if path == "/clients":
-            return 200, [{"id": i, "clientId": n} for n, i in self.clients.items()]
+            return 200, [{"id": i, "clientId": n, "access": {"manage": n != "realm-management"}}
+                         for n, i in self.clients.items()]
         if path.endswith("/optional-client-scopes"):
             n = next(n for n, i in self.clients.items() if f"/clients/{i}/" in path)
             sid = self.scopes.get("offline_access")
@@ -81,7 +82,8 @@ def test_a_broker_older_than_26_8_2_is_refused_with_what_to_do(realm, monkeypatc
 
 
 def test_no_offline_tokens_anywhere(realm, monkeypatch):
-    b = Broker()
+    b = Broker(clients=("keyclerk-writer", "keyclerk-desk", "realm-management"),
+               offline_on=("keyclerk-desk", "realm-management"))
     monkeypatch.setattr(realm, "req", b)
     realm.no_offline_tokens()
     assert ("DELETE", "/roles/default-roles-relikey/composites", [{"id": "r1", "name": "offline_access"}]) in b.writes
@@ -89,6 +91,7 @@ def test_no_offline_tokens_anywhere(realm, monkeypatch):
     assert "/default-optional-client-scopes/scope-offline_access" in deleted
     assert "/clients/id-keyclerk-desk/optional-client-scopes/scope-offline_access" in deleted
     assert not any("id-keyclerk-writer/optional" in p for p in deleted)   # only where it is
+    assert not any("id-realm-management/" in p for p in deleted)   # Keycloak's internal clients refuse changes
 
 
 def test_the_setup_client_may_create_only_the_mapper_types_it_needs(realm, monkeypatch):
@@ -125,3 +128,16 @@ def test_the_names_keyclerks_live_harness_calls_stay(realm):
     for name in ("SERVICE_CLIENTS", "SETUP_SECRET", "R"):
         assert hasattr(realm, name), name
     assert os.environ["REALM"] == "relikey"
+
+
+def test_upgrade_lists_the_mapper_types_on_an_existing_realm(realm, monkeypatch):
+    """Found on a realm built on 26.8.1 and moved to 26.8.2-3: without the list, adding the fleet page fails with 403."""
+    b = Broker()
+    monkeypatch.setattr(realm, "req", b)
+    realm.mapper_types()
+    body = next(body for m, p, body in b.writes if m == "PUT" and p == "")
+    assert body["attributes"] == {"x": "1", realm.MAPPER_KEY: ",".join(realm.SETUP_MAPPER_TYPES)}
+    src = REALM_PY.read_text(encoding="utf-8")
+    up = src[src.index('sys.argv[1] == "upgrade"'):]
+    up = up[:up.index("return 0")]
+    assert all(s in up for s in ("admin_api_scope()", "mapper_types()", "no_offline_tokens()"))

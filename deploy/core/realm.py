@@ -30,9 +30,9 @@ loopback with the bootstrap admin. Standard library only, so it runs in the KeyC
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
-    python realm.py admin-api-scope   (an existing realm on Keycloak 26.8.2: the admin API scope, no offline tokens)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
 
-Who signs in (stack attack 2026-10-25, C1): the full setup, setup-client, admin-api-scope, passkey, vendor-link and
+Who signs in (stack attack 2026-10-25, C1): the full setup, setup-client, upgrade, passkey, vendor-link and
 fleet-grant act as the bootstrap admin (the realm's flows and its people); edge, vendor and fleet act as the realm's
 own setup client (relikey-setup: clients and identity providers in this realm only, nothing over people, login flows
 or the master realm), so the bootstrap admin can be removed once the realm is set up.
@@ -66,6 +66,7 @@ SETUP_MAPPER_TYPES = ("oidc-usermodel-client-role-mapper",)
 # that calls the admin API holds it as a default scope.
 ADMIN_API_SCOPE = "kc-admin-api"
 ADMIN_API_CLIENTS = ("keyclerk-writer", "keyclerk-reader", "relikey-setup")
+MAPPER_KEY = "allowedProtocolMapperTypesForClientAdministrators"
 SERVICE_CLIENTS = {   # client: (realm-management roles, SCIM audience, secret file)
     "keyclerk-writer": (("view-users", "query-users", "query-groups"), True, "/run/secrets/writer"),
     "keyclerk-reader": (("view-users", "query-users", "query-groups", "view-events"), False, "/run/secrets/reader"),
@@ -154,8 +155,7 @@ def realm() -> None:
               "eventsEnabled": True, "eventsExpiration": 2592000, "adminEventsEnabled": True,
               "adminEventsDetailsEnabled": True, "accessTokenLifespan": 300, "ssoSessionIdleTimeout": 1800,
               "ssoSessionMaxLifespan": 28800, "adminPermissionsEnabled": True, "registrationAllowed": False})
-    r["attributes"] = {**(r.get("attributes") or {}),
-                       "allowedProtocolMapperTypesForClientAdministrators": ",".join(SETUP_MAPPER_TYPES)}
+    r["attributes"] = {**(r.get("attributes") or {}), MAPPER_KEY: ",".join(SETUP_MAPPER_TYPES)}
     req("PUT", R, r)
     req("PUT", f"{R}/events/config", {"eventsEnabled": True, "adminEventsEnabled": True, "adminEventsDetailsEnabled": True,
                                       "eventsListeners": ["jboss-logging"], "eventsExpiration": 2592000})
@@ -179,10 +179,18 @@ def scope_id(name: str) -> str | None:
     return next((s["id"] for s in req("GET", f"{R}/client-scopes")[1] if s["name"] == name), None)
 
 
+def mapper_types() -> None:
+    """The mapper types the setup client may create, on an existing realm (realm() sets them on a new one)."""
+    r = req("GET", R)[1]
+    want = ",".join(SETUP_MAPPER_TYPES)
+    if (r.get("attributes") or {}).get(MAPPER_KEY) != want:
+        req("PUT", R, {**r, "attributes": {**(r.get("attributes") or {}), MAPPER_KEY: want}})
+
+
 def admin_api_scope() -> None:
     """Keycloak 26.8.2 refuses an admin API token without the kc-admin-api scope (its audience check): KeyClerk's writer
     and reader and our setup client hold it as a default scope. Keycloak's migration gives it only to admin-cli and the
-    admin console, so an upgraded realm needs this step too (`realm.py admin-api-scope`)."""
+    admin console, so an upgraded realm needs this step too (`realm.py upgrade`)."""
     sid = scope_id(ADMIN_API_SCOPE)
     if sid is None:
         raise SystemExit(f"realm setup: the realm has no {ADMIN_API_SCOPE} client scope, so the broker is older than "
@@ -207,6 +215,8 @@ def no_offline_tokens() -> None:
         return
     req("DELETE", f"{R}/default-optional-client-scopes/{sid}", ok=(200, 204, 404))
     for c in req("GET", f"{R}/clients")[1]:
+        if not (c.get("access") or {}).get("manage", True):
+            continue   # Keycloak's internal clients (realm-management, admin-permissions): no sign-in, no changes
         if any(s["id"] == sid for s in req("GET", f"{R}/clients/{c['id']}/optional-client-scopes")[1] or []):
             req("DELETE", f"{R}/clients/{c['id']}/optional-client-scopes/{sid}", ok=(200, 204, 404))
 
@@ -584,11 +594,13 @@ def main() -> int:
         setup_client()
         admin_api_scope()
         return 0
-    if len(sys.argv) == 2 and sys.argv[1] == "admin-api-scope":   # an upgraded realm (Keycloak 26.8.2), as the admin
+    if len(sys.argv) == 2 and sys.argv[1] == "upgrade":   # an existing realm to this release's rules, as the admin
         wait_for_broker()
         admin_api_scope()
+        mapper_types()
         no_offline_tokens()
-        print(f"realm {REALM}: {', '.join(ADMIN_API_CLIENTS)} hold {ADMIN_API_SCOPE}; no offline tokens")
+        print(f"realm {REALM}: {', '.join(ADMIN_API_CLIENTS)} hold {ADMIN_API_SCOPE}; the setup client may create "
+              f"{', '.join(SETUP_MAPPER_TYPES)} only; no offline tokens")
         return 0
     if len(sys.argv) == 2 and sys.argv[1] == "vendor-flows":
         wait_for_broker()
