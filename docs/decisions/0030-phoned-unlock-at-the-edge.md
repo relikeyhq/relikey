@@ -113,8 +113,9 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    nonce and the full fingerprint in the unlock's record (today 24 characters, no nonce). (c) An optional `unlocks`
    member in the edge report, so the desk matches each incident with its grant: {node, nonce, person, target,
    fingerprint, minutes, receipt, granted_at, ended_at}. (d) `unlock_max_minutes` in the
-   bundle, so the edge's local maximum follows the policy. (e) A reason field on the unlock form. (f) An `unlock` kind in ceiling.rego: the officer
-   allows phoned unlock per role and target with a cap, also on a basic edge; a ceiling without such rules denies.
+   bundle, so the edge's local maximum follows the policy. (e) A reason field on the unlock form. (f) An `unlock`
+   kind in ceiling.rego: the officer allows phoned unlock per role and target with a cap, also on a basic edge; a
+   ceiling without such rules denies.
 
 ## Consequences
 - C-08 moves to built when points 1 to 7 are in the agent with tests and the mutants for each guard, a lab walk
