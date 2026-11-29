@@ -1,9 +1,9 @@
 # The KeyClerk edge interface
 
 **Source of truth:** `docs/keyclerk-edge-interface.md` in the KeyClerk repository (github.com/keyclerk/keyclerk) and
-the edge protocol specification (github.com/keyclerk/edge-protocol). The agent's vectors come from KeyClerk v0.28.0
+the edge protocol specification (github.com/keyclerk/edge-protocol). The agent's vectors come from KeyClerk v0.29.0
 (`agent/internal/kcedge/testdata/SOURCE`, regenerated with `regen.py`); the core image pins KeyClerk 0.29.0. The
-sections below map edge protocol 1.1 to 1.5; the rest of this page records the port at v0.23.0 (commit bd6620f),
+sections below map edge protocol 1.1 to 1.6; the rest of this page records the port at v0.23.0 (commit bd6620f),
 with KeyClerk decision 0014 and amendments 0014a to 0014d. v0.21.2 and v0.22.0 fixed the
 Go port's findings KC-1 to KC-3 and KC-5 to KC-11 (`a review record kept with the maintainer`); v0.23.0
 adopts KC-4 (amendment 0014d, one signing mode over exact bytes), R-19 (kc-unlock-v2 over P-256) and AG-18 (the ended

@@ -51,7 +51,7 @@
 | flag | default | meaning |
 |---|---|---|
 | `-config` | "/etc/relikey/agent.json" | the agent's configuration |
-| `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v1) |
+| `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v2) |
 
 ### relikey-agent targets
 

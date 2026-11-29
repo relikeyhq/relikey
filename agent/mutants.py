@@ -134,6 +134,13 @@ MUTANTS = [
      "if g, ok := ou.Roles[role]; ok && g.Active {", "if g, ok := ou.Roles[role]; ok && g.Active && false {"),
     ("a lease already ended is reported as a removal", Path("internal/agent") / "agent.go",
      "if !live || (!d.Now.IsZero() && !end.After(d.Now)) {", "if !live {"),
+    # the bundle's dropped member (edge protocol 1.6): informs, never grants, but a malformed one refuses the bundle
+    ("a malformed dropped member is read as absent", Path("internal/kcedge") / "bundle.go",
+     "\tif why := droppedError(obj); why != \"\" {", "\tif why := droppedError(obj); false {"),
+    ("a dropped reason may run past 200 characters", Path("internal/kcedge") / "bundle.go",
+     "!ok || n == 0 || n > droppedTextMax", "!ok || n == 0"),
+    ("a dropped entry may carry another member", Path("internal/kcedge") / "bundle.go",
+     "if !ok || len(m) != 2 {", "if !ok {"),
     # the site key's promotion statement and the spare's promotion (decision 0028, edge protocol 1.5 section 14)
     ("a site statement for another edge is taken", Path("internal/kcedge") / "site.go",
      "\tif st[\"edge\"] != edge {", "\tif false {"),
@@ -145,6 +152,15 @@ MUTANTS = [
      "\tif st[\"node_key\"] != pub {", "\tif false {"),
     ("an old promotion statement promotes again", Path("cmd/relikey-agent") / "promote.go",
      "oa >= st[\"at\"].(string)", "false && oa >= st[\"at\"].(string)"),
+    # edge protocol 1.6: a promotion is kc-edge-site-v2 and promotes only before its not_after, in the trusted time
+    ("an expired promotion statement promotes", Path("internal/kcedge") / "site.go",
+     "!now.IsZero() && now.After(na)", "false && now.After(na)"),
+    ("a promotion statement may live longer than a day", Path("internal/kcedge") / "site.go",
+     "|| na.After(at.Add(SiteMaxHours*time.Hour))", "|| false && na.After(at.Add(SiteMaxHours*time.Hour))"),
+    ("a promotion statement may end at its own at", Path("internal/kcedge") / "site.go",
+     "if !at.Before(na) ||", "if false && !at.Before(na) ||"),
+    ("a clock set back revives an expired promotion", Path("cmd/relikey-agent") / "promote.go",
+     "	if newest.After(wall) {", "	if false {"),
     # a rotation that could not finish where the key is kept (#134)
     ("a staged rotation is taken where the swap cannot rename", Path("internal/enrolkey") / "enrolkey.go",
      "\tif swapErr != nil {\n\t\treturn nil, swapErr", "\tif false {\n\t\treturn nil, swapErr"),

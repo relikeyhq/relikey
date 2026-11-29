@@ -261,6 +261,54 @@ func recordsHeadError(obj Object) string {
 	return ""
 }
 
+// The dropped member's limits (edge protocol 1.6, keyclerk.edge DROPPED_MAX, DROPPED_WHY_MAX, DROPPED_TEXT_MAX).
+const (
+	droppedMax     = 100
+	droppedWhyMax  = 4
+	droppedTextMax = 200
+)
+
+// droppedError checks the optional dropped member (edge protocol 1.6): what the signer left out of this bundle and
+// why, [{lease_id, why}], at most 100 entries, each with exactly those two members, lease_id a non-empty text or
+// null, why 1 to 4 non-empty texts of at most 200 characters. It informs and never grants, but a malformed one, null
+// included, refuses the whole bundle, as keyclerk.edge.dropped_errors does. Characters are counted as Python counts
+// them (code points).
+func droppedError(obj Object) string {
+	v, present := obj["dropped"]
+	if !present {
+		return ""
+	}
+	const shape = "dropped: at most 100 of {lease_id (text or null), why [1 to 4 texts of at most 200 characters]}"
+	list, ok := v.([]Value)
+	if !ok || len(list) > droppedMax {
+		return shape
+	}
+	for _, e := range list {
+		m, ok := e.(Object)
+		if !ok || len(m) != 2 {
+			return shape
+		}
+		lid, present := m["lease_id"]
+		if !present {
+			return shape
+		}
+		if s, isText := lid.(string); lid != nil && (!isText || s == "") {
+			return shape
+		}
+		why, ok := m["why"].([]Value)
+		if !ok || len(why) < 1 || len(why) > droppedWhyMax {
+			return shape
+		}
+		for _, w := range why {
+			s, ok := w.(string)
+			if n := utf8.RuneCountInString(s); !ok || n == 0 || n > droppedTextMax {
+				return shape
+			}
+		}
+	}
+	return ""
+}
+
 // whole is edge.py _whole: a JSON whole number of at least low (0 or 1), of any size, never a boolean.
 func whole(v Value, low int) bool {
 	n, ok := v.(Number)
@@ -288,6 +336,9 @@ func open(s Sealed, pins Pins) (*opened, error) {
 		return nil, refuse(why)
 	}
 	if why := recordsHeadError(obj); why != "" {
+		return nil, refuse(why)
+	}
+	if why := droppedError(obj); why != "" {
 		return nil, refuse(why)
 	}
 	return &opened{b: b, obj: obj, issued: issued, governed: governed}, nil
