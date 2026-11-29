@@ -59,10 +59,14 @@ func unlockFlags(name string) (*flag.FlagSet, *string, *string) {
 	return fs, cfg, entry
 }
 
-// unlockRun loads the configuration and runs fn on the unlock state under its lock.
-func unlockRun(cfgPath string, fn func(*Config, unlock.Params, *unlock.State) error) error {
+// unlockRun loads the configuration and runs fn on the unlock state under its lock. The self-service entry works only
+// where the site turned it on (decision 0030 point 3: off by default).
+func unlockRun(cfgPath, entry string, fn func(*Config, unlock.Params, *unlock.State) error) error {
 	c, err := loadConfig(cfgPath)
 	if err != nil {
+		return err
+	}
+	if err := entryAllowed(c, entry); err != nil {
 		return err
 	}
 	return unlock.Update(c.StateDir, func(st *unlock.State) error {
@@ -72,6 +76,20 @@ func unlockRun(cfgPath string, fn func(*Config, unlock.Params, *unlock.State) er
 		}
 		return fn(c, p, st)
 	})
+}
+
+// entryAllowed refuses the self-service entry unless agent.json turns it on, and any entry it does not know.
+func entryAllowed(c *Config, entry string) error {
+	switch entry {
+	case unlock.EntryAdmin:
+		return nil
+	case unlock.EntrySelf:
+		if !c.Unlock.SelfService {
+			return errors.New("self-service phoned unlock is off on this edge (unlock.self_service in agent.json): ask the site admin")
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown entry %q: admin or self", entry)
 }
 
 // readArg reads a file, or standard input for "-".
@@ -99,7 +117,7 @@ func unlockChallenge(args []string) error {
 	if err != nil {
 		return err
 	}
-	return unlockRun(*cfg, func(c *Config, p unlock.Params, st *unlock.State) error {
+	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
 		ch, err := unlock.NewChallenge(st, clock.System{}, p, rand.Reader, *entry, *person, *target, *minutes, line)
 		if err != nil {
 			return err
@@ -117,7 +135,7 @@ func unlockChallenge(args []string) error {
 
 // unlockProve checks the presence proof and prints what the person reads to the approver.
 func unlockProve(args []string) error {
-	fs, cfg, _ := unlockFlags("unlock-prove")
+	fs, cfg, entry := unlockFlags("unlock-prove")
 	nonce := fs.String("nonce", "", "the challenge's nonce")
 	proof := fs.String("proof", "", "the ssh-keygen -Y sign output, - for standard input")
 	_ = fs.Parse(args)
@@ -128,7 +146,7 @@ func unlockProve(args []string) error {
 	if err != nil {
 		return err
 	}
-	return unlockRun(*cfg, func(c *Config, p unlock.Params, st *unlock.State) error {
+	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
 		if err := unlock.Prove(st, clock.System{}, p, *nonce, sig); err != nil {
 			return err
 		}
@@ -154,7 +172,7 @@ func unlockGrant(args []string) error {
 	if *nonce == "" || *code == "" {
 		return errors.New("usage: relikey-agent unlock -nonce N -code CODE [-minutes M]")
 	}
-	return unlockRun(*cfg, func(c *Config, p unlock.Params, st *unlock.State) error {
+	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
 		g, err := unlock.Unlock(st, clock.System{}, p, *entry, *nonce, *code, *minutes)
 		if err != nil {
 			return err
@@ -169,22 +187,22 @@ func unlockGrant(args []string) error {
 
 // unlockCancel drops a pending challenge.
 func unlockCancel(args []string) error {
-	fs, cfg, _ := unlockFlags("unlock-cancel")
+	fs, cfg, entry := unlockFlags("unlock-cancel")
 	nonce := fs.String("nonce", "", "the challenge's nonce")
 	_ = fs.Parse(args)
 	if *nonce == "" {
 		return errors.New("usage: relikey-agent unlock-cancel -nonce N")
 	}
-	return unlockRun(*cfg, func(c *Config, p unlock.Params, st *unlock.State) error {
+	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
 		return unlock.Cancel(st, clock.System{}, p, *nonce)
 	})
 }
 
 // unlockStatus prints the pending challenges, the live grants and any lock-out.
 func unlockStatus(args []string) error {
-	fs, cfg, _ := unlockFlags("unlock-status")
+	fs, cfg, entry := unlockFlags("unlock-status")
 	_ = fs.Parse(args)
-	return unlockRun(*cfg, func(c *Config, p unlock.Params, st *unlock.State) error {
+	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
 		clk := clock.System{}
 		unlock.Prune(st, clk, p)
 		for _, ch := range st.Pending {
