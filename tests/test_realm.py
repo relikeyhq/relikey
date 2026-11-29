@@ -133,6 +133,17 @@ def test_the_names_keyclerks_live_harness_calls_stay(realm):
     assert os.environ["REALM"] == "relikey"
 
 
+def test_the_parameters_keyclerks_live_harness_passes_stay(realm):
+    """The harness calls these two with arguments (KC-12, maintainer 2026-11-29): a renamed or reordered parameter
+    breaks it as surely as a renamed function."""
+    import inspect
+    assert list(inspect.signature(realm.wait_for_broker).parameters) == ["timeout"]
+    assert list(inspect.signature(realm.req).parameters) == ["method", "url", "body", "form", "ok", "auth"]
+    for name in ("realm", "passkey_level_name", "service_clients", "writer_permissions", "desk_client", "setup_client",
+                 "client_policies", "passkey_flow", "passkey_level", "check_scim"):
+        assert not inspect.signature(getattr(realm, name)).parameters, name
+
+
 def test_upgrade_lists_the_mapper_types_on_an_existing_realm(realm, monkeypatch):
     """Found on a realm built on 26.8.1 and moved to 26.8.2-3: without the list, adding the fleet page fails with 403."""
     b = Broker()

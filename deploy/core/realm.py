@@ -47,6 +47,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+# Used outside ReliKey: KeyClerk's live Keycloak harness (tools/live_keycloak) imports this file and calls realm,
+# passkey_level_name, service_clients, writer_permissions, desk_client, setup_client, client_policies, passkey_flow,
+# passkey_level, wait_for_broker(timeout), req(method, url, body, form, ok, auth) and check_scim, and reads or sets
+# SERVICE_CLIENTS, SETUP_SECRET, R and INSTALL_STEPS. Keep their names and parameters, or tell KeyClerk first;
+# tests/test_realm.py fails on a change.
 KC = os.environ.get("KC_URL", "http://127.0.0.1:8080")   # the broker on the pod's loopback (tests point elsewhere)
 REALM = os.environ["REALM"]
 BROKER_URL = os.environ["BROKER_URL"].rstrip("/")
