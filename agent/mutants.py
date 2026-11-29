@@ -135,6 +135,8 @@ MUTANTS = [
     ("a lease already ended is reported as a removal", Path("internal/agent") / "agent.go",
      "if !live || (!d.Now.IsZero() && !end.After(d.Now)) {", "if !live {"),
     # phoned unlock in the tick and the ceiling (decision 0030)
+    ('self-service unlock works with the option off', Path("cmd/relikey-agent") / 'unlock.go',
+     '\t\tif !c.Unlock.SelfService {', '\t\tif false {'),
     ('the ceiling allows a phoned unlock before it has unlock rules', Path("internal/kcedge") / "ceiling.go",
      '\tif e.Kind == "unlock" {', '\tif false {'),
     ('a grant applies on a node that never verified a bundle', Path("internal/agent") / "unlock.go",

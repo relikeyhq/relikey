@@ -254,6 +254,42 @@ Keycloak's own administration, which bypasses all three:
 - Keep the broker's admin console for its own upkeep (the realm's settings, a person disabled at once as in
   [Remove a person](#remove-a-person)), as your own administrator account, never through KeyClerk's clients.
 
+## Phoned unlock
+For a person with no live lease who needs a target while the edge cannot reach the core: a second person at the core
+approves one short access over the phone (decision 0030; the commands are in
+[the agent page](../agent.md#phoned-unlock-decision-0030)).
+
+**Not usable yet.** The officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
+ceiling with edge protocol 1.7 (KeyClerk 0.30.0). Until then every challenge is refused and says so. Set it up now so it
+works when the ceiling allows it.
+
+**Set up.**
+1. A new edge: the core's installer prints the desk's unlock key; give it to the edge's installer as
+   `--desk-unlock-key`. The edge's installer makes the node's unlock key and prints its public half: the officer names
+   it in the enrolment statement (`--unlock-key`), and the edge cosigns as usual.
+2. An edge installed before: `python deploy/edge/install.py unlock-key --desk-unlock-key KEY` makes the node's unlock
+   key, pins the desk's, and prints the node's key for a rotation statement (the officer proposes `rotate_edge` naming
+   it; the edge cosigns with `relikey-agent cosign -unlock-key /etc/relikey/keys/unlock.key`). Then recreate the agent.
+3. Run `deploy/edge/targets.py` once after either, so the agent knows the targets and their roles.
+
+**Run it** (the site admin, in the agent's container, the person beside them with their security key):
+1. `relikey-agent unlock-challenge -person op:ANCHOR -target T -minutes M -ssh-key person.pub`: prints the text to sign.
+2. The person signs it with their security key (touch, and the PIN unless the site dropped it):
+   `printf '%s' 'TEXT' | ssh-keygen -Y sign -f KEY -n relikey-unlock > proof.sig`, then
+   `relikey-agent unlock-prove -nonce N -proof proof.sig`: prints edge, node, person, target, key fingerprint, nonce and
+   minutes.
+3. The person calls an unlock approver of this edge (never themselves). The approver calls them back on a number they
+   already hold, enters the values at the desk, and reads back the code.
+4. `relikey-agent unlock -nonce N -code CODE` (with `-minutes` when the approver approved fewer): prints the account
+   (`unlock-...`) and a receipt the person reads back to the approver. The agent applies it at its next tick.
+
+**What to expect.** The grant ends after its minutes or at the next reboot, whichever is first. Three wrong codes drop a
+challenge (start a new one); five within an hour lock out unlock for 30 minutes. If right codes keep failing, the
+desk's unlock key may have been rotated: pin the new one (step 2 above). `relikey-agent unlock-status` lists pending
+challenges, live grants and lock-outs; every step is an event in the chain (`relikey.unlock.*.v1`) for the officer's
+review with KeyClerk's incident. The self-service account (`unlock.self_service`) is off, and how a visitor reaches it
+is not built yet.
+
 ## Stop and start
 Stopping an edge makes the system behind it unreachable. Stopping the core leaves open leases running to the bundle's
 horizon and holds new sign-ins and grants. Use `podman compose ... stop` and `start`, not `down`, to keep the same
