@@ -2,7 +2,10 @@
 
 package kcedge
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // CeilingDecision is keyclerk/policy/ceiling.rego (KeyClerk v0.21.2) in Go, rule for
 // rule, until the signed policy module runs in process (wazero, decision 0007). It is
@@ -64,4 +67,38 @@ func CeilingDecision(ceiling Object, e CeilingEntry) (allow bool, refusals []str
 func CeilingPolicyGo(ceiling Object, e CeilingEntry) (bool, error) {
 	allow, _ := CeilingDecision(ceiling, e)
 	return allow, nil
+}
+
+// CeilingNotes says when a sealed ceiling lets fewer leases in than its officer likely meant. KeyClerk drops the leases
+// outside the ceiling before they reach the edge, so without these notes such an edge gets no leases and nothing on it
+// says why.
+//   - No persons: only a low-class lease by one of its roles is inside, and with no roles or no low class, nobody is
+//     (walk 2026-11-06, F20).
+//   - A longest lease under a day: memberships are granted in whole days and a lease runs to the membership's end,
+//     counted from now, so a one-day membership's lease is dropped until its last max_lease_hours (KeyClerk's
+//     `edge_cli ceiling` defaults to 8; rc.3 walk R5, #166).
+func CeilingNotes(ceiling Object) []string {
+	if ceiling == nil {
+		return nil
+	}
+	var notes []string
+	count := func(k string) int { l, _ := ceiling[k].([]Value); return len(l) }
+	if count("persons") == 0 {
+		classes, _ := ceiling["classes"].([]Value)
+		low := slices.ContainsFunc(classes, func(v Value) bool { return v == "low" })
+		if count("roles") == 0 || !low {
+			notes = append(notes, "the edge's ceiling names no persons and lets no low-class lease in by role: it admits "+
+				"nobody, so no lease reaches this edge; the edge officer seals a new ceiling that names the persons (their anchors)")
+		} else {
+			notes = append(notes, "the edge's ceiling names no persons: only low-class leases by its roles reach this edge; "+
+				"the edge officer seals a new ceiling that names the persons (their anchors) for any other lease")
+		}
+	}
+	if h, ok := asInt(ceiling["max_lease_hours"]); ok && h < 24 {
+		notes = append(notes, fmt.Sprintf("the edge's ceiling allows leases of at most %d hours, but memberships are granted "+
+			"in whole days: the desk drops a membership's lease (\"longer than the ceiling's longest lease\") until its last "+
+			"%d hours; the edge officer seals a new ceiling whose max_lease_hours covers the longest membership granted (the "+
+			"desk's form defaults to 30 days, 720 hours)", h, h))
+	}
+	return notes
 }

@@ -1,7 +1,7 @@
 # The edge agent (relikey-agent)
 
 The agent is the only ReliKey code on an edge (decision 0011). It verifies what KeyClerk signed and makes Warpgate
-hold exactly what the live leases allow; it decides nothing of its own. Code: `agent/` (Go 1.27.3, one static binary
+hold exactly what the live leases allow; it decides nothing of its own. Code: `agent/` (Go 1.27.4, one static binary
 for linux amd64, arm64, armv7). How it is written and built: `docs/go-engineering.md`.
 
 ## What it does, every 15 seconds and every minute
@@ -108,6 +108,8 @@ relikey-agent statement -in st1.json                          # what the officer
 relikey-agent cosign -in st1.json -out st2.json -key /var/lib/relikey/enrolment.key -unlock-key /var/lib/relikey/unlock.key
 relikey-agent unlock-code -unlock-key ... -key ... -desk-unlock-key B64 -edge E -person P -fingerprint F -target T -nonce N -minutes M
 relikey-agent pin -cert /etc/warpgate/tls.certificate.pem     # the Warpgate pin for agent.json
+relikey-agent targets -in targets.json                        # apply the edge's targets (deploy/edge/targets.py runs it)
+relikey-agent promote -statement promotion.json               # a spare made active by hand (decision 0028)
 relikey-agent run -config /etc/relikey/agent.json
 relikey-agent plan -config /etc/relikey/agent.json            # one shadow reconcile, the plan as JSON
 relikey-agent status -file /var/lib/relikey/status.json       # exit 1 when unhealthy
@@ -116,7 +118,8 @@ relikey-agent status -file /var/lib/relikey/status.json       # exit 1 when unhe
 ```json
 {"edge": "edge-a", "mode": "enforce", "state_dir": "/var/lib/relikey",
  "enrolment_key_file": "/var/lib/relikey/enrolment.key",
- "pins": {"bundle_key": "<64 hex, read out by the desk operator>", "officer_key": "<64 hex>", "release_key": null},
+ "pins": {"bundle_key": "<64 hex, read out by the desk operator>", "officer_key": "<64 hex>", "release_key": null,
+          "site_key": "<64 hex, optional: the site's physical key, for promote>"},
  "clerk": {"url": "https://keyclerk.example", "ca_file": "/etc/relikey/keyclerk-ca.pem"},
  "bastion": {"kind": "warpgate", "url": "https://127.0.0.1:8899/@warpgate/admin/api", "token_file": "/var/lib/relikey/warpgate.token",
               "pin_sha256": "<from relikey-agent pin>", "sso_provider": "keycloak",
@@ -309,7 +312,7 @@ A new agent version goes to one edge first, next to the version that enforces:
 ## Assurance
 | Check | What it proves |
 |---|---|
-| KeyClerk conformance (`testdata/edge.json`, KeyClerk v0.27.0 (f8dd982, signed tag; sha256 76081c8e...), edge protocol 1.4: 147 cases and 8 e-mail answers: 74 verifier with live leases, visit leases, governed roles, the records head and stored state; the families statements 10, ceilings 6, ended 6, unlock 5 (both sides reach one code), module_bytes 3, requests 8 (the signed bytes for every case, the header byte for byte where accepted, the long-poll query included), ceiling_hours 5; the ceiling policy cases. The reports family (12) is the desk's side and is read once the agent sends the 1.4 report members) | the same verdicts and state as the reference, no exceptions |
+| KeyClerk conformance (`testdata/edge.json`, KeyClerk v0.28.0 (ee84b45, signed tag; sha256 33180bbe...), edge protocol 1.5: 194 cases: the 1.5 families trusted_time 7, ratchet 4, start_time 5 and time 6 besides the 1.4 set of 147 cases and 8 e-mail answers: 74 verifier with live leases, visit leases, governed roles, the records head and stored state; the families statements 10, ceilings 6, ended 6, unlock 5 (both sides reach one code), module_bytes 3, requests 8 (the signed bytes for every case, the header byte for byte where accepted, the long-poll query included), ceiling_hours 5; the ceiling policy cases. The reports family (12) is the desk's side and is read once the agent sends the 1.4 report members) | the same verdicts and state as the reference, no exceptions |
 | interop with KeyClerk's CLI (2026-10-24) | a statement made and officer-signed by `edge_cli`, cosigned by `relikey-agent cosign`, is accepted by KeyClerk's `unseal_multi` |
 | 18 canonical cross vectors, signed-request vectors | byte-exact encoding and headers |
 | `regen.py <keyclerk> <tag>` | vectors rebuilt from the pinned tag; v0.19.0, v0.21.2, v0.22.0, v0.23.0, v0.26.3, v0.27.0 |

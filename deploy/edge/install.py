@@ -82,6 +82,9 @@ def write(name: str, text: str, owner: int | None = AGENT_UID) -> Path:
 
 
 AGENT_READS = ("agent.json", KEYS, KEY, "warpgate.token")   # compose.yaml: mounted into the agent (AGENT_UID)
+# Mounted into the agent too, but not secret: written 0644, so the agent reads them as "other" under any engine and
+# owner mode (rc.3 walk R3: desk-ca.pem, 0600 and the installing user's on rootless podman, stopped the agent).
+AGENT_PUBLIC = ("desk-ca.pem", "governed-roles.json")
 FRONT_READS = ("front.key",)   # the front's key: root in the front's container (Caddy's image runs as root, no caps)
 
 
@@ -108,20 +111,114 @@ def replace_text(p: Path, text: str) -> None:
     os.replace(tmp, p)
 
 
+def is_there(p: Path) -> bool:
+    """Whether a file is there, also when the installing user may no longer look: after fix_owners the key directory is
+    the agent's (0700), and Path.exists() raises there on Python 3.13 (rc.5 check X4, #186)."""
+    try:
+        return p.exists()
+    except PermissionError:
+        return True
+
+
+def read_agent_file(engine: str, p: Path) -> str:
+    """A file fix_owners gave the agent, read without changing its owner: in the user namespace on rootless podman, by
+    the pinned busybox under docker."""
+    try:
+        return p.read_text(encoding="utf-8")
+    except PermissionError:
+        pass
+    if engine == "podman":
+        cmd = [engine, "unshare", "cat", str(p)]
+    else:
+        cmd = [engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/" + p.relative_to(SECRETS).as_posix()]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+
+
+def reclaim(engine: str) -> None:
+    """The files fix_owners gave the agent, back to the installing user before a run rewrites them (--re-key): it can
+    neither replace nor remove what the agent owns (rc.5 check X4, #186). fix_owners gives them back at the end."""
+    if not hasattr(os, "geteuid") or os.geteuid() == 0:
+        return
+    names = [f for f in AGENT_READS if "/" not in f and is_there(SECRETS / f)]
+    if not names:
+        return
+    if engine == "podman":
+        subprocess.run([engine, "unshare", "chown", "-R", "0:0"] + [str(SECRETS / f) for f in names], check=True)
+    else:
+        subprocess.run([engine, "run", "--rm", "-v", f"{SECRETS}:/s", BUSYBOX, "chown", "-R",
+                        f"{os.getuid()}:{os.getgid()}"] + [f"/s/{f}" for f in names], check=True)
+
+
 def fix_owners(engine: str) -> None:
     """Rootful docker run by a non-root user: the agent (AGENT_UID) cannot read the 0600 files the installing user
     owns, and chown needs root (full-stack run 2; the core's install.py has the same pass). The pinned busybox sets
-    them; rootless podman maps the user to the container's root instead."""
+    them. Rootless podman maps the user to the containers' root and AGENT_UID to a subuid: `podman unshare` sets the
+    same owners in that mapping, and makes the agent's state volume the agent's, 0700, before compose first mounts it
+    (a new podman volume does not take the image directory's owner and mode, and the agent refuses a state directory
+    others can read: fresh-install walk of v0.3.0-rc.2, F11 and F13)."""
     if not hasattr(os, "geteuid") or os.geteuid() == 0:
         return                  # root: write() set the owners itself
-    if engine != "docker":
-        print(f"note: {', '.join(AGENT_READS)} in {SECRETS} need owner {AGENT_UID}: rootless podman's subuid mapping"
-              " (podman unshare chown), or run as root", file=sys.stderr)
+    if engine == "podman":
+        script = " && ".join([f"chown -R {AGENT_UID}:{AGENT_UID} '{SECRETS / f}'" for f in AGENT_READS
+                              if is_there(SECRETS / f)] +
+                             [f"chown 0:0 '{SECRETS / f}' && chmod 600 '{SECRETS / f}'" for f in FRONT_READS
+                              if (SECRETS / f).exists()])
+        if script:
+            subprocess.run([engine, "unshare", "sh", "-c", script], check=True)
+        state_volume(engine)
         return
     script = " && ".join([f"chown {AGENT_UID}:{AGENT_UID} /s/{f}" for f in AGENT_READS] +
                          [f"chown 0:0 /s/{f} && chmod 600 /s/{f}" for f in FRONT_READS])
     subprocess.run([engine, "run", "--rm", "-v", f"{SECRETS}:/s", BUSYBOX, "sh", "-c", script],
                    check=True)
+
+
+STATE_VOLUME = ("relikey-edge", "agent")   # compose.yaml: name: relikey-edge, the volume `agent` at /var/lib/relikey
+
+
+WARPGATE_VOLUME = "relikey-edge_warpgate"
+
+
+def warpgate_setup_needed(engine: str, re_key: bool) -> bool:
+    """Whether Warpgate's first setup must run. Warpgate refuses it over an existing configuration ("Config file
+    already exists"), and --re-key died there with a traceback over every installed edge (rc.5 check X3, #186). An
+    existing configuration is kept with --re-key (its users, targets, recordings; the admin token comes from the
+    environment, so a new one still takes effect), and refused without it, before anything is written."""
+    if subprocess.run([engine, "volume", "exists", WARPGATE_VOLUME], capture_output=True).returncode != 0:
+        return True
+    probe = subprocess.run([engine, "run", "--rm", "-v", f"{WARPGATE_VOLUME}:/data:ro", BUSYBOX, "test", "-f",
+                            "/data/warpgate.yaml"], capture_output=True)
+    if probe.returncode != 0:
+        return True
+    if re_key:
+        print(f"Warpgate's configuration in {WARPGATE_VOLUME} is kept (its users, targets and recordings); "
+              "the edge gets a new enrolment key and admin token")
+        return False
+    sys.exit(f"Warpgate's volume {WARPGATE_VOLUME} already holds a configuration, from an earlier install of an edge "
+             "here; nothing was written. To keep it (its users, targets and recordings) with a new enrolment key, "
+             f"add --re-key; for a fresh Warpgate, remove the volume first ({engine} volume rm {WARPGATE_VOLUME}; "
+             "its recordings go with it)")
+
+
+def state_volume(engine: str) -> None:
+    """Rootless podman: the agent's state volume, created here with compose's own labels when it does not exist yet,
+    owned by the agent and 0700 (F13). An existing volume keeps its contents; only its owner and mode are set."""
+    project, vol = STATE_VOLUME
+    name = f"{project}_{vol}"
+    if subprocess.run([engine, "volume", "exists", name]).returncode != 0:
+        subprocess.run([engine, "volume", "create", "--label", f"com.docker.compose.project={project}",
+                        "--label", f"com.docker.compose.volume={vol}", name], check=True, capture_output=True)
+    mount = subprocess.run([engine, "volume", "inspect", "--format", "{{.Mountpoint}}", name], check=True,
+                           capture_output=True, text=True).stdout.strip()
+    subprocess.run([engine, "unshare", "sh", "-c", f"chown {AGENT_UID}:{AGENT_UID} '{mount}' && chmod 0700 '{mount}'"],
+                   check=True)
+
+
+def sso_label(given: str | None, issuer: str) -> str:
+    """The words on Warpgate's sign-in button: the site's own, or Sign in with the broker's host name."""
+    if given and given.strip():
+        return given.strip()[:60]
+    return f"Sign in with {urlparse(issuer).hostname or 'your organisation'}"
 
 
 def public_roots(given: str | None) -> bytes:
@@ -270,11 +367,12 @@ def enrol_by_code(code_file: str, seed: bytes) -> None:
 def enrol_main(argv: list[str]) -> int:
     a = argparse.ArgumentParser(prog="install.py enrol", description="present this installed edge's key to its fleet")
     a.add_argument("--code-file", required=True, help="the file holding the enrolment code from the fleet page")
+    a.add_argument("--engine", default="podman", help="as for the install: reads the key the agent owns")
     o = a.parse_args(argv)
-    keyfile = SECRETS / KEY if (SECRETS / KEY).exists() else SECRETS / LEGACY_KEY
+    keyfile = SECRETS / KEY if is_there(SECRETS / KEY) else SECRETS / LEGACY_KEY
     try:
-        seed = bytes.fromhex(keyfile.read_text().strip())
-    except (OSError, ValueError):
+        seed = bytes.fromhex(read_agent_file(o.engine, keyfile).strip())
+    except (OSError, ValueError, subprocess.CalledProcessError):
         sys.exit(f"{keyfile}: no enrolment key to present; install the edge first (with --enrol-code-file)")
     try:
         enrol_by_code(o.code_file, seed)
@@ -393,7 +491,24 @@ def move_keys_main(argv: list[str]) -> int:
     return 0
 
 
+NEEDS = {"yaml": "pyyaml", "cryptography": "cryptography"}   # imported where they are used, so checked first
+
+
+def require_modules() -> None:
+    """The packages the installer imports, checked before it writes anything: a Python without them made a
+    half-installed edge, the import failing only after Warpgate's first setup had run (rc.5 check X1, #185)."""
+    import importlib.util
+    missing = [pkg for mod, pkg in NEEDS.items() if importlib.util.find_spec(mod) is None]
+    if missing:
+        v = ".".join(map(str, sys.version_info[:3]))
+        sys.exit(f"this Python ({sys.executable}, {v}) lacks {', '.join(missing)}, which the installer needs; nothing "
+                 f"was written. Install them for it (python -m pip install {' '.join(missing)}), or run the installer "
+                 f"with uv: uv run --python {sys.version_info[0]}.{sys.version_info[1]} "
+                 + " ".join(f"--with {m}" for m in missing) + " deploy/edge/install.py ...")
+
+
 def main() -> int:
+    require_modules()
     if sys.argv[1:2] == ["enrol"]:
         return enrol_main(sys.argv[2:])
     if sys.argv[1:2] == ["move-keys"]:
@@ -415,6 +530,7 @@ def main() -> int:
     a.add_argument("--sso-issuer", help="the core broker's realm, https://<broker>/realms/<realm>")
     a.add_argument("--sso-secret-file", help="this edge's client secret, from the core's add_edge.py")
     a.add_argument("--sso-client", help="the client id at the broker (default warpgate-<edge>)")
+    a.add_argument("--sso-label", help="the words on Warpgate's sign-in button (default: Sign in with <the broker's name>)")
     a.add_argument("--sso-ca", help="PEM of the CA that signs the broker's certificate, when it is not a public one")
     a.add_argument("--ca-bundle", help="the public roots to keep beside --sso-ca (default: certifi, or the host's)")
     a.add_argument("--warpgate-url", help="the URL people reach this edge's Warpgate on, exactly as given to the core's "
@@ -427,6 +543,11 @@ def main() -> int:
     a.add_argument("--lab", action="store_true", help="the pod on the host network (compose.lab.yaml), to reach a core "
                                                       "installed with --lab on the same box. Never in production")
     o = a.parse_args()
+    if (SECRETS / "core.env").exists():   # walk 2026-11-06, F15: this edge's front.crt replaced the core's
+        sys.exit(f"{SECRETS} holds the core's files (core.env): the core and an edge use the same file names there "
+                 "(front.crt, front.key), so the edge would overwrite the core's certificate. Nothing was written. "
+                 "Install the edge from its own checkout of the release, and copy into its deploy/secrets/ only what "
+                 "the core gave it: warpgate-<edge>.secret and, with a local CA, front-ca.crt")
     # The agent refuses both pins in another form when it starts; caught here, the right key is still at hand.
     for flag, key, whose in (("--bundle-key", o.bundle_key, "the desk's bundle key, as the core's install.py printed"),
                              ("--officer-key", o.officer_key, "the edge officer's public key")):
@@ -458,11 +579,14 @@ def main() -> int:
             sys.exit(f"--site-keys {o.site_keys}: {', '.join(missing)} missing; make the set on the active node with "
                      "python deploy/edge/install.py site-keys --out DIR and carry DIR here whole")
     external_host = urlparse(o.warpgate_url).hostname if o.warpgate_url else o.edge   # full-stack run: never a bare id
-    installed = next((SECRETS / k for k in (KEY, LEGACY_KEY) if (SECRETS / k).exists()), None)
+    installed = next((SECRETS / k for k in (KEY, LEGACY_KEY) if is_there(SECRETS / k)), None)
     if installed and not (o.re_key or o.enrolment_seed_file):
         sys.exit(f"this edge is already installed ({installed} exists). Running again would make a new "
                  "enrolment key, and the desk would refuse the edge until an officer enrols it again. To change the "
                  "agent's settings, edit agent.json; to re-key on purpose, add --re-key (full-stack run 2)")
+    setup = warpgate_setup_needed(o.engine, o.re_key)   # before anything is written: it may refuse
+    if installed:
+        reclaim(o.engine)   # --re-key (or a seed) rewrites the files fix_owners gave the agent
     SECRETS.mkdir(mode=0o700, parents=True, exist_ok=True)
     token = secrets.token_urlsafe(32)
     bundle = public_roots(o.ca_bundle) + b"\n" + Path(o.sso_ca).read_bytes() if o.sso_ca else None
@@ -474,8 +598,9 @@ def main() -> int:
     for name in ("front.env", "front.crt", "front.key", "warpgate.crt"):
         if not (SECRETS / name).exists():
             write(name, "", owner=None)
-    write("lldap.env", f"LLDAP_JWT_SECRET={secrets.token_urlsafe(32)}\nLLDAP_KEY_SEED={secrets.token_urlsafe(32)}\n"
-                       f"LLDAP_LDAP_USER_PASS={secrets.token_urlsafe(24)}\n", owner=None)
+    if not is_there(SECRETS / "lldap.env"):   # kept on --re-key: lldap refuses a changed key seed over its data (#186)
+        write("lldap.env", f"LLDAP_JWT_SECRET={secrets.token_urlsafe(32)}\nLLDAP_KEY_SEED={secrets.token_urlsafe(32)}\n"
+                           f"LLDAP_LDAP_USER_PASS={secrets.token_urlsafe(24)}\n", owner=None)
     seed = bytes.fromhex(Path(o.enrolment_seed_file).read_text().strip()) if o.enrolment_seed_file else secrets.token_bytes(32)
     keys_dir()
     (SECRETS / LEGACY_KEY).unlink(missing_ok=True)   # --re-key over an install from before #134
@@ -485,13 +610,14 @@ def main() -> int:
     # stack attack 2026-10-25, E2). It is random and kept nowhere: the agent works with the admin token.
     run = [o.engine, "compose", "-f", str(COMPOSE), "run", "--rm", "--no-deps", "-e", "WARPGATE_ADMIN_PASSWORD",
            "warpgate"]
-    subprocess.run(run + ["--config", "/data/warpgate.yaml", "unattended-setup", "--data-path", "/data",
-                          "--http-port", "8888", "--ssh-port", "2222", "--record-sessions",
-                          "--external-host", external_host],
-                   check=True, env={**os.environ, "WARPGATE_ADMIN_PASSWORD": secrets.token_urlsafe(24)})
+    if setup:
+        subprocess.run(run + ["--config", "/data/warpgate.yaml", "unattended-setup", "--data-path", "/data",
+                              "--http-port", "8888", "--ssh-port", "2222", "--record-sessions",
+                              "--external-host", external_host],
+                       check=True, env={**os.environ, "WARPGATE_ADMIN_PASSWORD": secrets.token_urlsafe(24)})
     # The Warpgate image holds only its binary (no shell, no cat): read the certificate from its volume with a
     # throwaway busybox, the same pinned one the agent image builds from.
-    busybox = [o.engine, "run", "--rm", "-i", "-v", "relikey-edge_warpgate:/data", BUSYBOX]
+    busybox = [o.engine, "run", "--rm", "-i", "-v", f"{WARPGATE_VOLUME}:/data", BUSYBOX]
     der = subprocess.run(busybox + ["cat", "/data/tls.certificate.pem"], capture_output=True, check=False).stdout
     import yaml
     wg = yaml.safe_load(subprocess.run(busybox + ["cat", "/data/warpgate.yaml"], capture_output=True, check=True).stdout)
@@ -499,8 +625,12 @@ def main() -> int:
     # point 1, stack attack E6). Warpgate builds its return URLs with the external port, and takes the client's address
     # from the front's X-Forwarded headers (only pod members reach 127.0.0.1:8899).
     wg.setdefault("http", {}).update({"listen": "127.0.0.1:8899", "external_port": 8888, "trust_x_forwarded_headers": True})
+    wg["external_host"] = external_host   # what the first setup writes; set again for a kept configuration (--re-key)
     if o.sso_issuer:   # the broker's sign-in in Warpgate's configuration, in its volume (0600, like the rest of it)
-        wg["sso_providers"] = [{"name": o.sso_provider, "label": "Sign in", "auto_create_users": False,
+        # The button names the broker: beside Warpgate's own username and password form, which no ReliKey person
+        # uses, a bare "Sign in" did not say it is the organisation's sign-in (rc.4 walk W11, #176).
+        label = sso_label(o.sso_label, o.sso_issuer)
+        wg["sso_providers"] = [{"name": o.sso_provider, "label": label, "auto_create_users": False,
                                 "provider": {"type": "custom", "client_id": o.sso_client or f"warpgate-{o.edge}",
                                              "client_secret": Path(o.sso_secret_file).read_text(encoding="utf-8").strip(),
                                              "issuer_url": o.sso_issuer.rstrip("/"), "scopes": ["openid", "email", "profile"],
@@ -526,7 +656,7 @@ def main() -> int:
                  "the agent would refuse to start without the pin. Check that Warpgate's setup above succeeded, then "
                  f"run again with --enrolment-seed-file {SECRETS / 'enrolment.key'} to keep the enrolment key made "
                  "here")
-    write("warpgate.pin", pin + "\n", owner=None)   # targets.py checks who answers before sending the token
+    write("warpgate.pin", pin + "\n", owner=None)   # the pin agent.json carries, readable by the installing user
     # The front: Warpgate's own certificate and key on the published port (people see what they saw before), and the
     # certificate as the only root the front trusts towards Warpgate, under the name it carries.
     key_pem = subprocess.run(busybox + ["cat", "/data/tls.key.pem"], capture_output=True, check=True).stdout.decode()
@@ -553,7 +683,9 @@ def main() -> int:
     keyclerk = {"url": o.desk}
     if o.desk_ca:
         keyclerk["ca_file"] = "/etc/relikey/desk-ca.pem"
-        write("desk-ca.pem", Path(o.desk_ca).read_text(encoding="utf-8"))
+        if (SECRETS / "desk-ca.pem").is_dir():   # the empty directory compose made for a pin install
+            (SECRETS / "desk-ca.pem").rmdir()
+        write("desk-ca.pem", Path(o.desk_ca).read_text(encoding="utf-8"), owner=None).chmod(0o644)   # AGENT_PUBLIC
     else:
         keyclerk["pin_sha256"] = o.desk_pin
     cfg = {"edge": o.edge, "mode": "enforce", "state_dir": "/var/lib/relikey",
@@ -582,8 +714,9 @@ def main() -> int:
     files = [COMPOSE] + ([COMPOSE_LAB] if o.lab else [])
     print(f"then: {o.engine} compose {' '.join(f'-f {f.relative_to(ROOT).as_posix()}' for f in files)} up -d"
           + ("   (lab: without compose.lab.yaml the agent cannot reach the desk on the host's loopback)" if o.lab else ""))
-    print("and:  python deploy/edge/targets.py deploy/edge/targets.yaml   (the roles leases name, the targets, their "
-          "pinned host keys; see targets.example.yaml) - without it no lease can grant access")
+    print(f"and:  python deploy/edge/targets.py deploy/edge/targets.yaml --engine {o.engine}   (once the pod runs: the "
+          "roles leases name, the targets, their pinned host keys; see targets.example.yaml) - without it no lease can "
+          "grant access")
     return 0
 
 

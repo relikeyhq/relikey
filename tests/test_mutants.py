@@ -46,13 +46,15 @@ def test_a_shared_test_or_harness_change_runs_every_mutant(changed):
 
 
 def _in_package(pkg):
-    return [m for m in ALL if mutants.repo_path(m[1]).rsplit("/", 1)[0] == pkg]
+    pkgs = pkg if isinstance(pkg, tuple) else (pkg,)
+    return [m for m in ALL if mutants.repo_path(m[1]).rsplit("/", 1)[0] in pkgs]
 
 
 @pytest.mark.parametrize("changed, pkg", [
     ("agent/internal/kcedge/kcedge_test.go", "agent/internal/kcedge"),       # a weakened test
     ("fleet/internal/page/page_test.go", "fleet/internal/page"),
-    ("agent/internal/kcedge/testdata/edge.json", "agent/internal/kcedge"),   # test data
+    # test data, which the clock's tests read too (KeyClerk's time vectors)
+    ("agent/internal/kcedge/testdata/edge.json", ("agent/internal/kcedge", "agent/internal/clock")),
     ("fleet/internal/page/testdata/browser_ceremony.py", "fleet/internal/page"),
     ("brand/mark/geometry.json", "agent/internal/agent"),                    # read by a test from outside
 ])
@@ -60,7 +62,7 @@ def test_a_test_change_runs_every_mutant_of_its_package(changed, pkg):
     picked, why = mutants.select_changed(ALL, [changed, "docs/agent.md"])
     assert picked == _in_package(pkg)
     assert 0 < len(picked) < len(ALL)
-    assert "the tests of 1 package" in why
+    assert f"the tests of {len(pkg) if isinstance(pkg, tuple) else 1} package" in why
 
 
 def test_a_package_read_by_another_package_s_tests_runs_both():
@@ -94,8 +96,8 @@ def test_a_fleet_file_is_matched_by_its_repository_path():
     assert picked and all(mutants.repo_path(m[1]) == "fleet/internal/admin/admin.go" for m in picked)
 
 
-@pytest.mark.parametrize("changed", [[], ["docs/agent.md", "CHANGELOG.md"], ["agent/internal/clock/clock.go"],
-                                     ["agent/internal/clock/clock_test.go"], ["agent/internal/apply/visit.go"]])
+@pytest.mark.parametrize("changed", [[], ["docs/agent.md", "CHANGELOG.md"], ["agent/internal/clock/boot_linux.go"],
+                                     ["agent/internal/apply/visit.go"]])
 def test_no_mutated_file_and_no_harness_change_runs_none(changed):
     picked, why = mutants.select_changed(ALL, changed)
     assert picked == []
@@ -158,9 +160,29 @@ def test_a_run_stopped_with_a_mutant_in_place_is_restored_by_the_next(tmp_path, 
     src = tmp_path / "guard.go"
     src.write_text("if ok {\n", encoding="utf-8")
     monkeypatch.setattr(mutants, "PENDING", tmp_path / ".mutant-pending.json")
-    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n"}), encoding="utf-8")
+    sha = mutants.hashlib.sha256(b"if false {\n").hexdigest()
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n", "mutant_sha256": sha}),
+                               encoding="utf-8")
     src.write_text("if false {\n", encoding="utf-8")   # the mutant the stopped run left
     mutants.restore_pending()
     assert src.read_text(encoding="utf-8") == "if ok {\n"
     assert not mutants.PENDING.exists()
     mutants.restore_pending()                         # nothing pending: nothing happens
+
+
+def test_an_old_record_never_overwrites_a_file_that_moved_on(tmp_path, monkeypatch):
+    """2026-11-29: a record left by an old stopped run put an old agent.go over a rebased one (edge protocol 1.5 gone,
+    its mutants STALE). The record restores only the exact mutant it was written for; otherwise it stops and says why."""
+    src = tmp_path / "guard.go"
+    monkeypatch.setattr(mutants, "PENDING", tmp_path / ".mutant-pending.json")
+    sha = mutants.hashlib.sha256(b"if false {\n").hexdigest()
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n", "mutant_sha256": sha}),
+                               encoding="utf-8")
+    src.write_text("if ok && anchored {\n", encoding="utf-8")   # today's file, not the mutant
+    with pytest.raises(SystemExit) as stopped:
+        mutants.restore_pending()
+    assert "no longer holds that mutant" in str(stopped.value.code) and "git status" in str(stopped.value.code)
+    assert src.read_text(encoding="utf-8") == "if ok && anchored {\n"
+    mutants.PENDING.write_text(mutants.json.dumps({"path": str(src), "src": "if ok {\n"}), encoding="utf-8")
+    with pytest.raises(SystemExit):                    # a record from before the hash: never trusted blindly
+        mutants.restore_pending()

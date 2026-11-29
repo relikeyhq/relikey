@@ -163,9 +163,9 @@ def page(o) -> None:
     elif o.engine == "docker":
         subprocess.run([o.engine, "run", "--rm", "-v", f"{d}:/d", BUSYBOX, "sh", "-c",
                         f"chown {FLEET_UID}:{FLEET_UID} /d/page.secret && chmod 0400 /d/page.secret"], check=True)
-    else:
-        print(f"note: deploy/secrets/fleet/page.secret needs owner {FLEET_UID}, mode 0400 (podman unshare chown, or "
-              "run as root)", file=sys.stderr)
+    else:   # rootless podman: the fleet's uid is a subuid, set in the user's mapping (fresh-install walk, F6)
+        subprocess.run([o.engine, "unshare", "sh", "-c", f"chown {FLEET_UID}:{FLEET_UID} '{secret}' && chmod 0400 "
+                        f"'{secret}'"], check=True)
     subprocess.run(compose(o) + ["run", "--rm", "--no-deps", "-T", "setup", "fleet", page_url],
                    input=_read_secret(o, d), text=True, check=True)
     ca_pem, why = issuing_ca((SECRETS / "front.crt").read_text(encoding="utf-8"))
@@ -204,6 +204,22 @@ def page(o) -> None:
     restart_front(o)
     print(f"fleet page: {page_url}/ for accounts holding the client role fleet-operator on relikey-fleet")
     print(*said, file=sys.stdout if pin else sys.stderr)
+    grant_officers(o)
+
+
+def grant_officers(o) -> None:
+    """The first officers named here must reach the page to anchor the fleet, so each gets the client role. Named
+    with --officers and never granted, each was refused at the page until someone ran --grant (rc.4 walk W6). A grant
+    that fails is said, with the command that completes it; the page itself is set up either way."""
+    for name in o.officers or []:
+        r = subprocess.run(compose(o) + ["run", "--rm", "--no-deps", "-T", "setup", "fleet-grant", name],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            print(f"first officer {name}: holds fleet-operator")
+        else:
+            print(f"first officer {name}: not granted fleet-operator ({(r.stderr or r.stdout).strip()[-200:]}); "
+                  f"they cannot reach the fleet page until it is: check the broker username, then run "
+                  f"python deploy/core/fleet_page.py --grant {name} --engine {o.engine}", file=sys.stderr)
 
 
 def _read_secret(o, d: Path) -> str:

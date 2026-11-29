@@ -7,6 +7,7 @@
 //	relikey-agent plan   -config agent.json    one reconcile in shadow, the plan as JSON
 //	relikey-agent status -file status.json [-max-streak N] [-max-age 2m]
 //	                                           print the status; exit 1 when unhealthy (canary gate)
+//	relikey-agent targets -in targets.json     apply the edge's targets to the bastion (deploy/edge/targets.py runs it)
 //	relikey-agent keygen -out enrolment.key    a new enrolment key (0600), prints the public key
 //	relikey-agent pin    -cert warpgate.pem    the SHA-256 pin of a certificate
 //	relikey-agent version
@@ -25,9 +26,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -79,6 +82,9 @@ type Config struct {
 		OfficerKey string `json:"officer_key"`
 		// Optional. KeyClerk's release key (hex); with it, policy modules must be the ones its signed manifest names.
 		ReleaseKey *string `json:"release_key"`
+		// Optional. The site's physical key (hex), the one the desk holds as the edge's site_key (edge protocol 1.5
+		// section 14): relikey-agent promote checks a promotion statement against it (decision 0028, a spare node).
+		SiteKey string `json:"site_key"`
 	} `json:"pins"`
 	// The clerk role (decision 0023): how the agent reaches the clerk's edge routes, which speak the edge protocol
 	// (outbound only; the core never connects in). KeyClerk is the reference clerk.
@@ -158,6 +164,11 @@ func main() {
 		err = unlockKeygen(args)
 	case "unlock-code":
 		err = unlockCode(args)
+	case "targets":
+		err = targets(args)
+
+	case "promote":
+		err = promote(args)
 	case "version":
 		fmt.Println(versionString())
 	default:
@@ -170,7 +181,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|keygen|pin|statement|cosign|unlock-keygen|unlock-code|version [flags]")
+	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|targets|keygen|pin|statement|cosign|unlock-keygen|unlock-code|promote|version [flags]")
 	os.Exit(2)
 }
 
@@ -260,6 +271,15 @@ func loadConfig(path string) (*Config, error) {
 				"edge officer gave it (the officer key)", name, err)
 		}
 	}
+	if c.Pins.SiteKey != "" {
+		if _, err := kcedge.PublicKey(c.Pins.SiteKey); err != nil {
+			return nil, fmt.Errorf("pins.site_key: %w; give the site key's public half as the officer recorded it at the desk", err)
+		}
+		if c.Pins.SiteKey == c.Pins.OfficerKey || c.Pins.SiteKey == c.Pins.BundleKey {
+			return nil, errors.New("pins.site_key: the site key is a key of its own, never the officer's or the bundle " +
+				"key (KeyClerk decision 0027); give the site's physical key")
+		}
+	}
 	return &c, nil
 }
 
@@ -274,6 +294,15 @@ func readSecret(path string) (string, error) {
 	}
 	b, err := os.ReadFile(path)
 	return strings.TrimSpace(string(b)), err
+}
+
+// bastionHTTP is the client for the bastion's admin API on loopback: its pinned certificate, hybrid key exchange.
+func bastionHTTP(c *Config, g *httpx.Group) (*http.Client, error) {
+	h, err := httpx.New(httpx.Options{Timeout: 20 * time.Second, PinSHA256: c.Bastion.PinSHA256, RequireHybrid: true, Group: g})
+	if err != nil {
+		return nil, fmt.Errorf("bastion: %w", err)
+	}
+	return h, nil
 }
 
 func run(args []string, once bool) error {
@@ -339,10 +368,9 @@ func run(args []string, once bool) error {
 	case c.LongPollSeconds > 0:
 		wait = time.Duration(c.LongPollSeconds) * time.Second
 	}
-	wgHTTP, err := httpx.New(httpx.Options{Timeout: 20 * time.Second, PinSHA256: c.Bastion.PinSHA256,
-		RequireHybrid: true, Group: bastionTLS})
+	wgHTTP, err := bastionHTTP(c, bastionTLS)
 	if err != nil {
-		return fmt.Errorf("bastion: %w", err)
+		return err
 	}
 	store, err := state.Open(c.StateDir, c.Lab)
 	if err != nil {
@@ -371,6 +399,7 @@ func run(args []string, once bool) error {
 	a := &agent.Agent{
 		Pins:     kcedge.Pins{Edge: c.Edge, BundleKey: c.Pins.BundleKey, OfficerKey: c.Pins.OfficerKey, ReleaseKey: c.Pins.ReleaseKey},
 		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		ActivationFile: filepath.Join(c.StateDir, agent.ActivationName),
 		// The composition root is the one place that names products: the clerk speaks the edge protocol (KeyClerk is the
 		// reference clerk), the bastion is the Warpgate adapter (bastion.kind checked above).
 		Clerk: &keyclerk.Client{Base: strings.TrimRight(c.Clerk.URL, "/"), Edge: c.Edge,

@@ -215,6 +215,17 @@ type Report struct {
 	Removals []kcedge.Removal `json:"removals,omitempty"`
 	// Bastion declares what the bastion enforces by itself (edge protocol 1.4); left out when unknown.
 	Bastion *BastionDeclaration `json:"bastion,omitempty"`
+	// Activation says how this node became the active one (edge protocol 1.5 section 7.3); left out when it was not
+	// made active by an election or by hand.
+	Activation *Activation `json:"activation,omitempty"`
+}
+
+// Activation is the report's activation member: {by, at, statement?}. by is witness, local_witness or break_glass;
+// only break_glass carries the site key's promotion statement, whole, as the operator gave it.
+type Activation struct {
+	By        string         `json:"by"`
+	At        string         `json:"at"`
+	Statement jsontext.Value `json:"statement,omitempty"`
 }
 
 // BastionDeclaration is the report's bastion member: {product, version, capabilities [token], adapter? [token]}.
@@ -287,6 +298,23 @@ var ErrRateLimited = errors.New("the desk limits e-mail requests for this lease:
 
 // Email asks the desk for a lease's verified address (edge protocol 1.3, GET /api/v1/edge/lease/{id}/email). It returns
 // the sealed answer and the nonce this request was signed with: the caller verifies both (kcedge.VerifyEmail).
+// Time asks the desk for its time (edge protocol 1.5): the sealed answer and the request's nonce, which the answer
+// must echo (kcedge.VerifyTime).
+func (c *Client) Time(ctx context.Context) (*kcedge.Sealed, string, error) {
+	status, b, nonce, err := c.callNonce(ctx, c.HTTP, http.MethodGet, "/api/v1/edge/time", nil, 16<<10)
+	if err != nil {
+		return nil, "", err
+	}
+	if status != http.StatusOK {
+		return nil, "", &StatusError{Status: status, Body: string(b[:min(len(b), 200)])}
+	}
+	var s kcedge.Sealed
+	if err := json.Unmarshal(b, &s, json.RejectUnknownMembers(true)); err != nil {
+		return nil, "", fmt.Errorf("the time answer is not a sealed object: %w", err)
+	}
+	return &s, nonce, nil
+}
+
 func (c *Client) Email(ctx context.Context, leaseID string) (*kcedge.Sealed, string, error) {
 	status, b, nonce, err := c.callNonce(ctx, c.HTTP, http.MethodGet, "/api/v1/edge/lease/"+url.PathEscape(leaseID)+"/email", nil,
 		16<<10)

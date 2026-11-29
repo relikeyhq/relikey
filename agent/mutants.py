@@ -15,6 +15,7 @@ Each mutant names the file, the exact text and its replacement; the file is rest
     python mutants.py --shard 2/4       the second of four deterministic parts of the list (CI runs them in parallel)
 """
 import argparse
+import hashlib
 import json
 import os
 import posixpath
@@ -27,7 +28,8 @@ A = Path("internal/apply")
 G = Path("internal/agent")
 MUTANTS = [
     ("the ceiling policy is not run on the tick", G / "agent.go",
-     "kcedge.LiveAt(*rec.Bundle, a.Pins, now, kcedge.CeilingPolicyGo)", "kcedge.LiveAt(*rec.Bundle, a.Pins, now, nil)"),
+     "kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, kcedge.CeilingPolicyGo)",
+     "kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, nil)"),
     ("the ceiling refuses no one", K / "ceiling.go",
      "\tif !inside {\n", "\tif false {\n"),
     ("two people may share a username", A / "apply.go",
@@ -67,9 +69,9 @@ MUTANTS = [
     ("a failing metrics copy rewrites the status on every tick (flash wear)", G / "agent.go",
      "\tst.MetricsDirFailures = 0\n", ""),
     ("a same-content bundle with a new serial is not stored (its floors are lost: an older bundle replays)",
-     G / "agent.go", "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n",
+     G / "agent.go", "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n\trec.BootID, rec.BootAtVerify",
      "\tif d, _ := kcedge.ContentDigest(*got.Bundle, a.Pins); d == a.digest {\n\t\treturn\n\t}\n"
-     "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n"),
+     "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n\trec.BootID, rec.BootAtVerify"),
     ("an address the desk learns after the lease went live is never asked for again", Path("internal/agent") / "agent.go",
      "|| (f.ok && !f.has && time.Since(f.tried) >= noAddressRetry)", "|| (false && f.ok && !f.has && time.Since(f.tried) >= noAddressRetry)"),
     ("a transient read of the bastion is not asked again within the tick", Path("internal/agent") / "agent.go",
@@ -132,6 +134,17 @@ MUTANTS = [
      "if g, ok := ou.Roles[role]; ok && g.Active {", "if g, ok := ou.Roles[role]; ok && g.Active && false {"),
     ("a lease already ended is reported as a removal", Path("internal/agent") / "agent.go",
      "if !live || (!d.Now.IsZero() && !end.After(d.Now)) {", "if !live {"),
+    # the site key's promotion statement and the spare's promotion (decision 0028, edge protocol 1.5 section 14)
+    ("a site statement for another edge is taken", Path("internal/kcedge") / "site.go",
+     "\tif st[\"edge\"] != edge {", "\tif false {"),
+    ("a provisional statement serves as a promotion", Path("internal/kcedge") / "site.go",
+     "\tif st[\"purpose\"] != purpose {", "\tif false {"),
+    ("a site statement's reason may be empty", Path("internal/kcedge") / "site.go",
+     "!ok || n < 3 || n > 300", "!ok || n < 0 || n > 300"),
+    ("a statement for another node promotes this one", Path("cmd/relikey-agent") / "promote.go",
+     "\tif st[\"node_key\"] != pub {", "\tif false {"),
+    ("an old promotion statement promotes again", Path("cmd/relikey-agent") / "promote.go",
+     "oa >= st[\"at\"].(string)", "false && oa >= st[\"at\"].(string)"),
     # a rotation that could not finish where the key is kept (#134)
     ("a staged rotation is taken where the swap cannot rename", Path("internal/enrolkey") / "enrolkey.go",
      "\tif swapErr != nil {\n\t\treturn nil, swapErr", "\tif false {\n\t\treturn nil, swapErr"),
@@ -210,11 +223,12 @@ MUTANTS = [
     ("a slot is opened from another origin", Path("../fleet/internal/page") / "page.go",
      'return err == nil && r.Header.Get("Origin") == u.Scheme+"://"+u.Host', 'return err == nil || r.Header.Get("Origin") == u.Scheme+"://"+u.Host'),
     ("a slot is opened without a session", Path("../fleet/internal/page") / "page.go",
-     "if !ok || p.Admin == nil || !p.sameOrigin(r) {", "if false && (!ok || p.Admin == nil || !p.sameOrigin(r)) {"),
+     'if why := p.actionRefusal(r, ok); why != "" {', 'if why := p.actionRefusal(r, ok); false && why != "" {'),
     ("a second key for a slot is answered as taken in", Path("../fleet/internal/fleet") / "server.go",
      "case errors.Is(err, enrol.ErrTaken):", "case false && errors.Is(err, enrol.ErrTaken):"),
     ("an e-mail answer to another request is taken", Path("internal/kcedge") / "sealed.go",
-     'if obj["nonce"] != nonce {', 'if false && obj["nonce"] != nonce {'),
+     'errs = append(errs, "an answer for another lease")\n\t}\n\tif obj["nonce"] != nonce {',
+     'errs = append(errs, "an answer for another lease")\n\t}\n\tif false && obj["nonce"] != nonce {'),
     ("an e-mail answer for another lease is taken", Path("internal/kcedge") / "sealed.go",
      'if obj["lease_id"] != leaseID {', 'if false && obj["lease_id"] != leaseID {'),
     ("a 1.3 lease never gets its address", Path("internal/agent") / "agent.go",
@@ -272,10 +286,30 @@ MUTANTS = [
      "age <= time.Duration(horizon)*time.Hour &&\n\t\t\t!slices.Contains(*b.Revoked, x.LeaseID)",
      "age <= time.Duration(horizon)*time.Hour"),
     ("revoked visit leases stay live", K / "bundle.go",
-     "now.Before(until) && !slices.Contains(*b.Revoked, x.LeaseID) {\n\t\t\tx.Ends = until\n\t\t\tout.VisitLeases",
-     "now.Before(until) {\n\t\t\tx.Ends = until\n\t\t\tout.VisitLeases"),
+     "leaseLive(from, until, now, nowStart) && !slices.Contains(*b.Revoked, x.LeaseID) {\n\t\t\tx.Ends = until\n\t\t\tout.VisitLeases",
+     "leaseLive(from, until, now, nowStart) {\n\t\t\tx.Ends = until\n\t\t\tout.VisitLeases"),
     ("leases live before their start", K / "bundle.go",
-     "if !from.After(now) && now.Before(until) && age", "if now.Before(until) && age"),
+     "\treturn !from.After(nowStart) && now.Before(until)", "\treturn now.Before(until)"),
+    ("the ratchet ignores the wall clock (a frozen boot clock loses time)", Path("internal/clock") / "clock.go",
+     "\tif wall.After(carried) {\n\t\treturn wall, boot", "\tif false {\n\t\treturn wall, boot"),
+    ("a bundle goes live after a reboot without the desk's time", G / "agent.go",
+     "if cur := a.Clock.BootID(); cur != \"\" && rec.BootID != cur {",
+     "if cur := a.Clock.BootID(); false && cur != \"\" && rec.BootID != cur {"),
+    ("a time answer held back past the wait is taken", Path("internal/kcedge") / "sealed.go",
+     "\tif waited < 0 || waited > TimeMaxWait {", "\tif false {"),
+    ("a time answer to another request is taken", Path("internal/kcedge") / "sealed.go",
+     'if obj["nonce"] != nonce {\n\t\terrs = append(errs, "an answer to another request: replayed")\n\t}\n\tif waited',
+     'if false && obj["nonce"] != nonce {\n\t\terrs = append(errs, "an answer to another request: replayed")\n\t}\n\tif waited'),
+    ("starts are judged on the trusted time (a wall set forward opens a later start)", G / "agent.go",
+     "\tif !ok { // no verified time in this boot: nothing starts",
+     "\tstart = now\n\tif !ok { // no verified time in this boot: nothing starts"),
+    # Two guards hold a lease back after a reboot until verified time arrives, each on its own: the reboot lock (a
+    # stored boot other than this one, a fresh install's empty one included) and the start gate (no start anchor in
+    # this boot, nothing starts). Removing either alone changes nothing a test can see, so neither is a mutant here;
+    # both stay, as layers.
+    ("a bundle's reductions wait for the desk's time", G / "agent.go",
+     "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n\tif err := a.Store.Save(rec); err != nil {\n\t\ta.Log.Error(\"cannot store the bundle's reductions\"",
+     "\t_ = applied\n\tif err := error(nil); err != nil {\n\t\ta.Log.Error(\"cannot store the bundle's reductions\""),
     ("the ceiling key set is not checked", K / "bundle.go",
      "\tif !sameKeys(c, ceilingKeys) {\n\t\treturn []string{\"a ceiling has exactly \"", "\tif false {\n\t\treturn []string{\"a ceiling has exactly \""),
     ("the ceiling signature is not checked", K / "bundle.go",
@@ -357,8 +391,8 @@ MUTANTS = [
      'if !had || !p.Now().Before(ch.until) {', 'if !had {'),
     ('a passkey step takes a form', Path('../fleet/internal/page') / 'officers.go',
      'case ct != "application/json":', 'case false && ct != "application/json":'),
-    ('a passkey step comes from another origin', Path('../fleet/internal/page') / 'officers.go',
-     'case !ok || p.Admin == nil || !p.sameOrigin(r):', 'case !ok || p.Admin == nil:'),
+    ('a passkey step comes from another origin', Path('../fleet/internal/page') / 'page.go',
+     'case !p.sameOrigin(r):', 'case false:'),
     ('a passkey step runs after the anchor', Path('../fleet/internal/page') / 'officers.go',
      'case !anchored && p.Admin.Anchor() != "":', 'case false:'),
     ('an activation step runs before the anchor', Path('../fleet/internal/page') / 'officers.go',
@@ -410,6 +444,8 @@ TEST_INPUTS = {
     "agent/internal/agent": ("brand/mark/geometry.json",),   # page_test.go: the mark's geometry
     "agent/internal/apply": ("agent/internal/agent/",),       # seam_test.go: the agent package's imports
     "fleet/internal/fleet": ("deploy/edge/install.py",),      # enrolled_test.go: the edge installer's enrolment
+    "agent/internal/clock": ("agent/internal/kcedge/testdata/edge.json",),   # vectors_test.go: KeyClerk's time vectors
+    "agent/cmd/relikey-agent": ("agent/internal/kcedge/testdata/site.json",),   # promote_test.go: the site vectors
 }
 
 
@@ -490,9 +526,18 @@ def restore_pending() -> None:
     if not PENDING.exists():
         return
     rec = json.loads(PENDING.read_text(encoding="utf-8"))
-    Path(rec["path"]).write_text(rec["src"], encoding="utf-8", newline="\n")
+    path = Path(rec["path"])
+    now = path.read_text(encoding="utf-8") if path.exists() else ""
+    if hashlib.sha256(now.encode()).hexdigest() != rec.get("mutant_sha256"):
+        # the file is not the mutant this record was written for (another branch checked out since, or the mutant
+        # already undone): writing the recorded source back would replace today's file with an old one (2026-11-29:
+        # an old record turned a rebased agent.go back into its version before edge protocol 1.5)
+        sys.exit(f"{PENDING}: a stopped run's record for {path}, but the file no longer holds that mutant. Check "
+                 f"`git status` and `git diff {path}`, restore the file with git if a mutant is in it, then delete "
+                 f"{PENDING} and run again")
+    path.write_text(rec["src"], encoding="utf-8", newline="\n")
     PENDING.unlink()
-    print(f"restored {rec['path']}: a previous run was stopped with a mutant in place")
+    print(f"restored {path}: a previous run was stopped with a mutant in place")
 
 
 def main(argv=None) -> int:
@@ -516,9 +561,11 @@ def main(argv=None) -> int:
             print(f"STALE  {name}: the text to mutate is not found exactly once in {path}")
             survived.append(name)
             continue
-        PENDING.write_text(json.dumps({"path": str(path), "src": src}), encoding="utf-8")
+        mutant = src.replace(old, new)
+        PENDING.write_text(json.dumps({"path": str(path), "src": src,
+                                       "mutant_sha256": hashlib.sha256(mutant.encode()).hexdigest()}), encoding="utf-8")
         try:
-            path.write_text(src.replace(old, new), encoding="utf-8", newline="\n")
+            path.write_text(mutant, encoding="utf-8", newline="\n")
             cwd, pkg = Path("."), path.parent
             if path.parts[0] == "..":   # another module of the repository (the fleet service, decision 0026)
                 cwd, pkg = Path(*path.parts[:2]), Path(*path.parts[2:]).parent

@@ -44,6 +44,15 @@ Removed. Check the release as the README's "Verifying a release" shows, and use 
    not the `front` (the others hold its namespace): for that, `down` and `up -d` (the volumes stay unless you pass `-v`).
    A later plain `up -d` may fail with "has dependent containers": use `up -d --no-recreate`. This is from
    [the core's README](../../deploy/core/README.md#on-podman), measured on podman 4.8.
+
+**The core onto KeyClerk 0.29.0.** From 0.29.0 KeyClerk's checking signer holds the edges' bundle key and unlock key,
+builds every bundle and computes every phoned unlock code, and leases name a bastion account only from the
+reconciler's sealed identity map. After step 3, run `python deploy/core/install.py upgrade-0.29` once. It derives the
+signer's pin of the map (`identity.pub`, the public half of `mark.key`), stops the desk, moves the desk's `bundle.key`
+and `unlock-v2.key` into the signer in one step (enrolled edges keep the keys they pinned) and removes the desk's
+copies, then starts the reconciler, the signer and the desk in that order. Until the
+reconciler's next run writes the map, leases name no bastion account and the desk raises `identity_map_missing` per
+edge; bundles and revocations keep flowing.
 5. Check: `ps` shows every service up, the edge-facing name still answers
    (`curl https://edge.example/api/v1/edge-key`), and each edge's status is healthy within a few minutes.
 
@@ -185,7 +194,9 @@ automatic failover is designed (0028 option A) and built only when a site needs 
 2. Install the spare as any edge (the install guide), with the same `--edge`, `--warpgate-url` and SSO client secret,
    and `--site-keys <dir>`: it then shows people the same host key and certificate. Its enrolment key is its own.
 3. Enrol the spare's enrolment key at the desk as the edge's second node (KeyClerk: the officer's statement names two
-   nodes). Do not add it to the fleet yet: the fleet takes one key per edge (decision 0026 point 15).
+   nodes), with the site's physical key on record as the edge's `site_key`. Do not add it to the fleet yet: the fleet
+   takes one key per edge (decision 0026 point 15). Pin the site key in the spare's `agent.json`:
+   `"pins": {..., "site_key": "<the site key's public half, 64 hex>"}`.
 4. Put the spare's agent in shadow mode (`"mode": "shadow"` in its `agent.json`) and start the pod without the site's
    address: it pulls and verifies the edge's bundles and keeps its floors, and changes nothing in its Warpgate. A
    spare kept switched off instead grants nothing at takeover until it reaches the desk once, so on a site that can be
@@ -193,22 +204,52 @@ automatic failover is designed (0028 option A) and built only when a site needs 
 
 **Take over**
 1. Power the failed node off, or take it off the network. It must not come back beside the spare.
-2. On the spare: set `"mode": "enforce"` in `agent.json`, give it the site's address, and restart the agent
+2. With the site key, sign a promotion statement for the spare (KeyClerk's `edge_cli site-statement --purpose
+   promotion`, cosigned by the site key and the spare's enrolment key) and put it in the spare's key directory as
+   `deploy/secrets/keys/promotion.json`. Record the promotion on the spare:
+   `podman compose -f deploy/edge/compose.yaml run --rm --no-deps agent promote -config /etc/relikey/agent.json
+   -statement /etc/relikey/keys/promotion.json`. It refuses a statement for another edge or node, one the site key did
+   not sign, and one no newer than the last promotion, each with the next step; the agent then reports a break-glass
+   activation and the desk raises its incident.
+3. On the spare: set `"mode": "enforce"` in `agent.json`, give it the site's address, and restart the agent
    (`podman compose -f deploy/edge/compose.yaml up -d --force-recreate agent`). It applies the leases of the bundle it
    holds at its first tick and pulls a newer one when it reaches the desk.
-   Announce the address so clients find the spare at once: for IPv4 a gratuitous ARP (`arping -U -c 3 -I <interface>
-   <address>`), for IPv6 an unsolicited neighbour advertisement (from the `ndisc6` package, or by adding the address
+   Announce the address so clients find the spare at once: for IPv4 a gratuitous ARP
+   (`arping -U -c 3 -I <interface> <address>`), for IPv6 an unsolicited neighbour advertisement (from the `ndisc6` package, or by adding the address
    with `ip -6 addr add`, which sends one after its duplicate check). On IPv6 the kernel first checks that nobody else
    answers for the address (duplicate address detection) and marks it `dadfailed` if the failed node is still on the
    network: take that as the sign to finish step 1, not as a fault to work around. IPv6 is not yet walked end to end
    (see the issue on IPv6 support).
-3. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
+4. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
    takes its reports.
-4. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address.
+5. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address.
 
-Not covered yet: the takeover's report to the desk. The agent's `promote` command, which checks the site key's
-promotion statement and reports a break-glass activation (edge protocol 1.5), comes with the agent's protocol 1.5
-release. Until then the desk sees the spare's node start reporting, and the takeover is recorded by the operator.
+From KeyClerk 0.29.0 (edge protocol 1.6) a promotion statement carries an expiry of at most a day
+(`kc-edge-site-v2`); the agent follows with that release.
+
+## Remove a person
+End their memberships at the desk. Their leases end within seconds on every edge, and the agent closes their open
+sessions. Their sign-in session at the broker is not ended (see [the overview](overview.md#what-happens-in-normal-use)):
+it runs out after 30 minutes idle or 8 hours at most. When someone leaves for cause, or you need them out of every
+application at once:
+
+1. In the broker's admin console, your realm (`REALM` in `core.env`), Users, open the person and switch **Enabled**
+   off. They can no longer sign in, and no new token is issued to them.
+2. On the same page, Sessions, sign out each session listed.
+3. Keep the account disabled, not deleted: KeyClerk's records and the session recordings name it.
+
+Do this as your own administrator account, never through KeyClerk's clients: those deliberately hold no right to change
+a person.
+
+## Keycloak's own administration
+Who gets access is KeyClerk's to decide: its desk, its approvals and its records. Do not grant the same through
+Keycloak's own administration, which bypasses all three:
+
+- Never give anyone Keycloak's organization administrator rights (Organizations, delegated administration). A
+  partner's manager with them could add and remove members of their organization in the broker, outside KeyClerk's seat
+  pools and approvals; partners get their people through KeyClerk's desk.
+- Keep the broker's admin console for its own upkeep (the realm's settings, a person disabled at once as in
+  [Remove a person](#remove-a-person)), as your own administrator account, never through KeyClerk's clients.
 
 ## Stop and start
 Stopping an edge makes the system behind it unreachable. Stopping the core leaves open leases running to the bundle's

@@ -33,3 +33,4 @@ ReliKey's own design decisions. Open questions live in `model/open-decisions.yam
 | [0027](0027-public-engine-source-on-github.md) | The engine's source of record is its public repository; a private companion keeps the rest | accepted |
 | [0028](0028-two-node-edge-election-and-fencing.md) | A second edge node: a cold spare now; two whole edges designed and kept ready; no replicated database | accepted |
 | [0029](0029-signed-updates-first-slice-and-updaters.md) | Signed updates, first slice: a vendor TUF root, manual installs, an updater per edge profile | proposed |
+| [0030](0030-phoned-unlock-at-the-edge.md) | Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key | accepted |

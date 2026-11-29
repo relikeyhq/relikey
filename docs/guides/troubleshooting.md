@@ -25,9 +25,10 @@ Each refusal happens before anything is written, unless it says otherwise.
 | Message starts | What it means and what to do |
 |---|---|
 | `--broker-host, --desk-host and --edge-host (...): each needs a DNS name of its own` | The front tells the three names apart by name. Give three different lower-case names with a dot. |
+| `.../deploy/secrets holds an edge's files (agent.json)` or `holds the core's files (core.env)` | The core and an edge were about to share one `deploy/secrets/`, where both write `front.crt` and `front.key`. Install each from its own checkout of the release; the edge's gets only `warpgate-<edge>.secret` and, with a local CA, `front-ca.crt`. |
 | `give both --cert and --key, or neither for a local CA` | Pass the certificate and its key together, or neither. |
 | `--keyclerk-ref is for a lab only` / `KEYCLERK_IMAGE is set in the environment: unset it` | Only a lab builds another KeyClerk. Unset `KEYCLERK_IMAGE` and drop `--keyclerk-ref`. |
-| `KeyClerk v0.28.0: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
+| `KeyClerk v0.29.0: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
 | `KeyClerk ... resolves to ..., not the pinned ...; refusing` | A moved tag is never built. `git fetch --tags --force` from KeyClerk's own repository; if it still differs, report it to the maintainers. |
 | `... given more than once: the root holder, the security officer, the edge officer and each --person are different people` | Nobody approves their own powers. Give each role a person with their own e-mail. |
 | `a privileged entitlement needs a separate admin account per person in its group` | The installer does not create admin accounts yet. Seed the entitlement as `elevated`, or add the admin accounts by hand after install. |
@@ -58,10 +59,9 @@ Each refusal happens before anything is written, unless it says otherwise.
 | `--edge: lower-case letters, digits and dashes` | The edge name is `[a-z0-9][a-z0-9-]*`, up to 63 characters. |
 | `--key: the edge's enrolment public key, 64 lower-case hex (or --remove)` | Give the public key `install.py` or `relikey-agent keygen` printed, not the file's contents. |
 | `refused, nothing changed:` then `target X: host_key is missing` | Every target needs its own SSH host key, verified out of band. Nothing is trusted on first use. |
-| `no pin for Warpgate's certificate (deploy/secrets/warpgate.pin)` | Run the edge's installer again, or write the agent's `bastion.pin_sha256` there. Nothing was sent. |
-| `Warpgate is not answering on 127.0.0.1:8899 (...): start the edge first` | `compose ... up -d`, then check the `warpgate` container's logs. Nothing was changed. |
-| `127.0.0.1:8899 answered with a certificate that is not Warpgate's pinned one` | Something else holds that port, or Warpgate's certificate changed. The token is sent only to the pinned Warpgate. |
-| `Warpgate METHOD PATH: 401 ...` | The admin token in `deploy/secrets/warpgate.token` is not the one Warpgate was started with (`WARPGATE_ADMIN_TOKEN` in `warpgate.env`). Both files must hold the same token. |
+| `the agent did not apply the targets (exit N)` | `targets.py` hands the file to the agent's `targets` command in the pod; the agent's own message is the line above, starting `relikey-agent:`. If the agent is not running, start the edge (`compose ... up -d`) and read its log. `governed-roles.json` is changed only after the agent applied the targets. |
+| `relikey-agent: ... warpgate METHOD PATH: 401 ...` | The admin token in `deploy/secrets/warpgate.token` is not the one Warpgate was started with (`WARPGATE_ADMIN_TOKEN` in `warpgate.env`). Both files must hold the same token. |
+| `relikey-agent: ...` with a certificate or pin error | The agent sends the token only to the Warpgate whose certificate `agent.json` pins (`bastion.pin_sha256`). Warpgate's certificate changed, or something else answers on its loopback port. |
 
 ## The agent refuses to start
 `relikey-agent run` checks its configuration and its files before it does anything, and exits with the reason. In the pod
@@ -127,6 +127,9 @@ The `drift` list in `status.json` and on the status page says what the agent saw
 | `role R reaches T, which the lease for U does not name: not applied` | A role reaches every target bound to it. Bind each role only to the targets its leases name. |
 | `the targets of role R could not be read` | The agent could not read Warpgate this tick; it assigns nothing blind. Retried. |
 | `lease L is outside the edge's ceiling: not applied` | The edge officer's ceiling does not allow this lease (class, hours or target). Widen the ceiling at the desk if it should be allowed: a target carried by a privileged group needs the `privileged` class. |
+| `the edge's ceiling names no persons ...` | The ceiling admits nobody, or only low-class leases by its roles. KeyClerk drops the other leases at the desk, so none arrive. The edge officer seals a new ceiling naming the persons by their anchors. |
+| `the edge's ceiling allows leases of at most N hours ...` | Memberships are granted in whole days, and the desk drops a lease longer than the ceiling allows, until its last N hours. The edge officer seals a new ceiling whose `--max-lease-hours` covers the longest membership granted (the desk's form defaults to 30 days, 720 hours). |
+| No lease arrives, and the drift says nothing | The desk dropped the lease before the bundle. The edge officer's Edges page at the desk says how many leases the last bundle left out; the edge's `dropped` list says why. Most often the membership is longer than the ceiling's `max_lease_hours`: reseal the ceiling to cover it. |
 | `user U exists on the bastion and is not managed by ReliKey: not touched; rename or remove it` | An account of that name already exists on Warpgate. The agent touches only the accounts it created. |
 | `leases for different people share the username U: none applied` | Usernames must be unique per person. Fix it at the desk. |
 | `lease L carries no e-mail: U cannot sign in through SSO` | The person has no verified e-mail at the broker. Fix it there. |

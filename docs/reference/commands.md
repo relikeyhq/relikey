@@ -30,6 +30,36 @@
 |---|---|---|
 | `-cert` | "" | a PEM certificate file |
 
+### relikey-agent statement
+
+| flag | default | meaning |
+|---|---|---|
+| `-in` | "" | the statement file (kc-edge-officer-v2) |
+
+### relikey-agent cosign
+
+| flag | default | meaning |
+|---|---|---|
+| `-in` | "" | the statement file |
+| `-out` | "" | file for the statement with this node's signature (must not exist) |
+| `-key` | "" | this node's enrolment key file (default: enrolment_key_file in the agent's configuration) |
+| `-config` | "/etc/relikey/agent.json" | the agent's configuration, for its enrolment key when -key is not given |
+| `-unlock-key` | "" | this node's software unlock key file (optional: checks the statement names it) |
+
+### relikey-agent promote
+
+| flag | default | meaning |
+|---|---|---|
+| `-config` | "/etc/relikey/agent.json" | the agent's configuration |
+| `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v1) |
+
+### relikey-agent targets
+
+| flag | default | meaning |
+|---|---|---|
+| `-config` | "/etc/relikey/agent.json" | configuration file |
+| `-in` | "-" | the targets as JSON, as deploy/edge/targets.py sends them; - for standard input |
+
 ## Install the shared core: `deploy/core/install.py`
 
 ```text
@@ -79,7 +109,7 @@ options:
                         seed a catalogue entry (risk low|elevated|privileged, default elevated) and a top group
                         carrying it; an edge target names one (repeatable)
   --keyclerk-src KEYCLERK_SRC
-                        a KeyClerk git repository to build v0.28.0 from
+                        a KeyClerk git repository to build v0.29.0 from
   --keyclerk-ref KEYCLERK_REF
                         lab only (with --lab): build KeyClerk from this git ref instead of the pinned tag, tagged
                         localhost/keyclerk:lab-<ref>, to try an unreleased KeyClerk
@@ -120,9 +150,9 @@ options:
 usage: install.py [-h] --edge EDGE --desk DESK [--desk-ca DESK_CA] [--desk-pin DESK_PIN] --bundle-key BUNDLE_KEY
                   --officer-key OFFICER_KEY [--sso-provider SSO_PROVIDER] [--engine ENGINE]
                   [--enrolment-seed-file ENROLMENT_SEED_FILE] [--re-key] [--sso-issuer SSO_ISSUER]
-                  [--sso-secret-file SSO_SECRET_FILE] [--sso-client SSO_CLIENT] [--sso-ca SSO_CA]
-                  [--ca-bundle CA_BUNDLE] [--warpgate-url WARPGATE_URL] [--enrol-code-file ENROL_CODE_FILE]
-                  [--site-keys SITE_KEYS] [--lab]
+                  [--sso-secret-file SSO_SECRET_FILE] [--sso-client SSO_CLIENT] [--sso-label SSO_LABEL]
+                  [--sso-ca SSO_CA] [--ca-bundle CA_BUNDLE] [--warpgate-url WARPGATE_URL]
+                  [--enrol-code-file ENROL_CODE_FILE] [--site-keys SITE_KEYS] [--lab]
 
 Prepare a ReliKey edge pod: secrets, the enrolment key, Warpgate's first setup and the agent's configuration.
 
@@ -172,6 +202,8 @@ options:
                         this edge's client secret, from the core's add_edge.py
   --sso-client SSO_CLIENT
                         the client id at the broker (default warpgate-<edge>)
+  --sso-label SSO_LABEL
+                        the words on Warpgate's sign-in button (default: Sign in with <the broker's name>)
   --sso-ca SSO_CA       PEM of the CA that signs the broker's certificate, when it is not a public one
   --ca-bundle CA_BUNDLE
                         the public roots to keep beside --sso-ca (default: certifi, or the host's)
@@ -191,11 +223,11 @@ options:
 ## Apply an edge's targets to Warpgate: `deploy/edge/targets.py`
 
 ```text
-usage: targets.py [-h] targets_file
+usage: targets.py [-h] [--engine ENGINE] targets_file
 
 Apply an edge's targets to its Warpgate: for each one, the role a lease names, the target, the role bound to it and
 the target's pinned host key. Idempotent: run it again after any change to the file (the installation's part of
-"the installation creates roles and binds them to targets"; the agent only assigns roles from signed leases).
+"the installation creates roles and binds them to targets"; the agent's loop only assigns roles from signed leases).
 
     python deploy/edge/targets.py deploy/edge/targets.yaml          # after: compose up -d
 
@@ -205,6 +237,10 @@ targets.yaml:
         role: plc-operators            # the role a lease for it names (enrol_edge targets[].role)
         ssh: {host: 10.0.0.5, port: 22, username: plcuser}
         host_key: "ssh-ed25519 AAAA..."   # the target's own host key, verified out of band: required
+
+Warpgate's admin API listens on the pod's loopback only (decision 0008), which the host cannot reach. So this checks the
+file here and hands it to the agent's `targets` command inside the pod (`compose exec agent`), which applies it with the
+agent's own pinned certificate and token (walk 2026-11-06, F14). The pod must be running.
 
 Warpgate authenticates to an SSH target with its own client key; the keys it prints at the end go into the legacy
 account's authorized_keys. A target without host_key is refused: Warpgate would trust whatever key answers first, and
@@ -216,10 +252,40 @@ never changing it (full-stack run 2, finding 8). The file is the edge's own sour
 with a clerk's signed catalogue in the bundle (KeyClerk 0.25.0, its decision 0025) the agent governs the union.
 
 positional arguments:
-  targets_file  the edge's targets.yaml (copy targets.example.yaml)
+  targets_file     the edge's targets.yaml (copy targets.example.yaml)
 
 options:
-  -h, --help    show this help message and exit
+  -h, --help       show this help message and exit
+  --engine ENGINE  podman (default) or docker, as for the edge's installer
+```
+
+## Write the enrol_edge change for the desk: `deploy/edge/enrol_change.py`
+
+```text
+usage: enrol_change.py [-h] --statement STATEMENT --targets TARGETS --name NAME [--entitlement TARGET=ENTITLEMENT]
+                       [--profile {basic,assured}]
+
+Write the enrol_edge change the desk's Edges page asks for, from the statement the officer and the edge signed and
+the edge's targets file, so every field is what the two signed (rc.4 walk W2, #177: a change written by hand left out
+the unlock key on the rc.3 walk, and the desk refused it as "nodes differ").
+
+    python deploy/edge/enrol_change.py --statement st2.json --targets deploy/edge/targets.yaml \
+        --name "Plant A" [--entitlement plc-ssh=plc-ssh ...] [--profile basic] > enrol.json
+
+Root pastes enrol.json into "Enrol or rotate an edge" on the desk's Edges page and presses Review. The statement is the
+one `relikey-agent cosign` wrote (st2.json): the officer's and the edge's signatures over one statement. Each target's
+entitlement is the catalogue entry that grants it (the core's --entitlement); without --entitlement for a target, its
+name is taken, as the install guide's example does. Nothing is sent anywhere: the desk checks the signatures itself.
+
+options:
+  -h, --help            show this help message and exit
+  --statement STATEMENT
+                        the cosigned statement (relikey-agent cosign -out)
+  --targets TARGETS     the edge's targets.yaml
+  --name NAME           the edge's name as people see it on the desk
+  --entitlement TARGET=ENTITLEMENT
+                        the catalogue entry that grants a target (default: the target's name); repeatable
+  --profile {basic,assured}
 ```
 
 ## The broker's realm: `deploy/core/realm.py` (inside the core pod)
@@ -232,4 +298,5 @@ python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRA
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
 ```
