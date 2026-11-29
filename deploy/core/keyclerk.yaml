@@ -380,8 +380,10 @@ reconcile:
   logout_retry_minutes: 5
   keep_runs: 1000
   managed_marker: keyclerk.managed
-  # the writer holds group membership only (fine-grained permissions, realm.py), so it cannot log people out; short
-  # access tokens (5 minutes, realm.py) bound how long a removed membership is still claimed
+  # the writer holds group membership only (fine-grained permissions, realm.py), so it cannot log people out (a right
+  # that could would also reset passwords); a removed person's broker session runs out by itself (8 hours at most,
+  # realm.py, no offline tokens), and their leases end through the bundle. Keycloak 27's logout-user workflow step
+  # will end it at once (realm.py, when pinned)
   logout_on_removal: false
 identity_sources:
   - {prefix: "idp:", name: "Staff sign-in", kind: oidc}
