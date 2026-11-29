@@ -186,6 +186,11 @@ A site that wants a second box gets a warm spare: a second node of the same edge
 current and changes nothing, until an operator on site makes it the active node. It takes over by hand, in minutes;
 automatic failover is designed (0028 option A) and built only when a site needs it.
 
+A spare needs KeyClerk 0.30.0 at the core. KeyClerk 0.29's desk cannot yet enrol a second node or record the
+site key through its changes (only a desk on KeyClerk's signed-YAML store can), so a spare enrolled on a ReliKey
+core cannot pull bundles yet, and the desk refuses its promotion. The agent's side is built and tested against
+KeyClerk's reference; the takeover is walked once the core can enrol the spare.
+
 **Set it up**
 1. On the active node, make the site keys once: `python deploy/edge/install.py site-keys --out <dir>` (a new SSH host
    key for the site, and the front's certificate and key). Apply them there: `python deploy/edge/install.py site-keys

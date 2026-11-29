@@ -74,26 +74,31 @@ phoned unlock. Built, in review or merged:
   keys at enrolment. Every unlock is refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge
   protocol 1.7)
 
+The spare's side is built and tested; its takeover is walked in 0.5.0, once KeyClerk 0.30.0's desk can enrol a second
+node and the site key.
+
 Open: KeyClerk 0.29.1 pinned (its check of the key's fingerprint against the person's enrolled keys), then one walk of
-a fresh installation on the release candidate, the spare's takeover included.
+a fresh installation on the release candidate.
 
 ## Then: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
 Break-glass first, then what a first pilot asks for: safe updates, a named person behind a shared legacy account, the
 evidence log, and working offline and on small hardware.
 1. The break-glass credential, for when no unlock approver can be reached (contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207)),
    first after 0.4.0
-2. Phoned unlock switched on with KeyClerk 0.30.0's ceiling rules (edge protocol 1.7), and its self-service entry
+2. The spare's takeover walked on a ReliKey core, once KeyClerk 0.30.0 enrols a second node and the site key
+   ([#127](https://github.com/relikeyhq/relikey/issues/127))
+3. Phoned unlock switched on with KeyClerk 0.30.0's ceiling rules (edge protocol 1.7), and its self-service entry
    ([#214](https://github.com/relikeyhq/relikey/issues/214))
-3. Signed agent updates, verified on the edge (decision 0029, contract C-11, [#208](https://github.com/relikeyhq/relikey/issues/208), [#151](https://github.com/relikeyhq/relikey/pull/151));
+4. Signed agent updates, verified on the edge (decision 0029, contract C-11, [#208](https://github.com/relikeyhq/relikey/issues/208), [#151](https://github.com/relikeyhq/relikey/pull/151));
    staged rollout across a fleet ([#33](https://github.com/relikeyhq/relikey/issues/33))
-4. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
-5. The core's service clients on signed keys, no shared secrets ([#216](https://github.com/relikeyhq/relikey/issues/216))
-6. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
-7. Carried visit leases (contract C-07, [#128](https://github.com/relikeyhq/relikey/issues/128), [#206](https://github.com/relikeyhq/relikey/issues/206))
-8. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
-9. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it
+5. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
+6. The core's service clients on signed keys, no shared secrets ([#216](https://github.com/relikeyhq/relikey/issues/216))
+7. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
+8. Carried visit leases (contract C-07, [#128](https://github.com/relikeyhq/relikey/issues/128), [#206](https://github.com/relikeyhq/relikey/issues/206))
+9. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
+10. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it
    ([#62](https://github.com/relikeyhq/relikey/issues/62)), reference hardware for an assured edge chosen
-10. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
+11. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
 
 ## Then: [0.6.0](https://github.com/relikeyhq/relikey/milestone/6)
 What opens the remaining scenarios: offline visits on an attested edge, a second person at the start of a session, and
