@@ -169,6 +169,9 @@ type State struct {
 	// Ceiling is the officer's sealed ceiling of the last verified bundle as the tick saw it (canonical JSON), so the
 	// commands judge a challenge as the tick judges a grant.
 	Ceiling string `json:"ceiling,omitempty"`
+	// LeaseRoles are, per person and target, the roles of the person's low-class leases in that same bundle: what the
+	// ceiling's unlock rules judge by role (edge protocol 1.7).
+	LeaseRoles map[string]map[string][]string `json:"lease_roles,omitempty"`
 }
 
 var anchor = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}:[^|\x00-\x1f\x7f]{1,200}$`)

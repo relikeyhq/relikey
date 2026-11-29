@@ -473,21 +473,29 @@ func TestTheCeilingJudgesTheChallengeAndTheCode(t *testing.T) {
 // person it names, for at most its minutes (decision 0030 point 1, KeyClerk 0.30.0).
 func TestTheRealCeilingJudgesUnlocksByItsUnlockRules(t *testing.T) {
 	ceiling := `{"edge":"plant-a","persons":["op:ann"],"roles":["plc-operators"],"targets":["plc-ssh"],"classes":["low"],"max_lease_hours":24,"max_offline_hours":24,"profile":"basic","serial":1}`
-	err := CeilingJudge(ceiling)("op:ann", "plc-ssh", "plc-operators", 30)
+	err := CeilingJudge(ceiling, nil)("op:ann", "plc-ssh", "plc-operators", 30)
 	if err == nil || !strings.Contains(err.Error(), "allows no phoned unlock") {
 		t.Fatalf("the ceiling allowed an unlock or did not say why: %v", err)
 	}
 	withRules := strings.Replace(ceiling, `"edge":"plant-a",`, `"edge":"plant-a","unlock":{"basic":true,"max_minutes":30,"persons":["op:ann"],"roles":[],"targets":["plc-ssh"]},`, 1)
-	if err := CeilingJudge(withRules)("op:ann", "plc-ssh", "plc-operators", 30); err != nil {
+	if err := CeilingJudge(withRules, nil)("op:ann", "plc-ssh", "plc-operators", 30); err != nil {
 		t.Fatalf("the unlock rules name ann for 30 minutes: %v", err)
 	}
-	if err := CeilingJudge(withRules)("op:ann", "plc-ssh", "plc-operators", 31); err == nil || !strings.Contains(err.Error(), "longest phoned unlock") {
+	if err := CeilingJudge(withRules, nil)("op:ann", "plc-ssh", "plc-operators", 31); err == nil || !strings.Contains(err.Error(), "longest phoned unlock") {
 		t.Fatalf("31 minutes past a 30-minute rule: %v", err)
 	}
-	if err := CeilingJudge(withRules)("op:bob", "plc-ssh", "plc-operators", 10); err == nil {
+	if err := CeilingJudge(withRules, nil)("op:bob", "plc-ssh", "plc-operators", 10); err == nil {
 		t.Fatal("a person the unlock rules do not name was allowed")
 	}
-	if err := CeilingJudge("not json")("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
+	byRole := strings.Replace(ceiling, `"edge":"plant-a",`, `"edge":"plant-a","unlock":{"basic":true,"max_minutes":30,"persons":[],"roles":["plc-operators"],"targets":["plc-ssh"]},`, 1)
+	roles := map[string]map[string][]string{"op:cat": {"plc-ssh": {"plc-operators"}}}
+	if err := CeilingJudge(byRole, roles)("op:cat", "plc-ssh", "plc-operators", 10); err != nil {
+		t.Fatalf("cat holds a low-class lease with the rule's role: %v", err)
+	}
+	if err := CeilingJudge(byRole, roles)("op:dan", "plc-ssh", "plc-operators", 10); err == nil {
+		t.Fatal("dan holds no low-class lease with the role, yet the target's role let him in")
+	}
+	if err := CeilingJudge("not json", nil)("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
 		t.Fatal("a broken stored ceiling allowed an unlock")
 	}
 }

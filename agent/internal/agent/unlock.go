@@ -20,10 +20,13 @@ func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
 	usable := rec.Bundle != nil && !rec.Ended
 	var out []kcedge.VisitLease
 	err := unlock.Update(a.UnlockDir, func(st *unlock.State) error {
-		st.Ceiling = ""
+		st.Ceiling, st.LeaseRoles = "", nil
 		if usable {
 			if doc, err := kcedge.Ceiling(*rec.Bundle, a.Pins); err == nil && doc != nil {
 				st.Ceiling = string(kcedge.Encode(doc))
+			}
+			if roles, err := kcedge.UnlockRoles(*rec.Bundle, a.Pins); err == nil {
+				st.LeaseRoles = roles
 			}
 		}
 		p, err := a.UnlockSetup(st)
@@ -32,7 +35,9 @@ func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
 		}
 		unlock.Prune(st, a.Clock, p)
 		if usable && st.Ceiling != "" {
-			judgeFor := unlock.CeilingJudge
+			judgeFor := func(c string) func(person, target, role string, minutes int) error {
+				return unlock.CeilingJudge(c, st.LeaseRoles)
+			}
 			if a.unlockJudge != nil {
 				judgeFor = a.unlockJudge
 			}

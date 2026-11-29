@@ -399,6 +399,35 @@ func Ceiling(s Sealed, pins Pins) (Object, error) {
 	return doc, nil
 }
 
+// UnlockRoles returns, per person and target, the roles of the person's low-class leases for that target in a stored,
+// verified bundle, whatever their window, never a revoked one (edge protocol 1.7: the roles a phoned unlock is judged
+// by; KeyClerk decision 0014's rule that only low-class leases count by role). Visit leases carry no roles.
+func UnlockRoles(s Sealed, pins Pins) (map[string]map[string][]string, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	revoked := map[string]bool{}
+	for _, id := range *o.b.Revoked {
+		revoked[id] = true
+	}
+	out := map[string]map[string][]string{}
+	for _, l := range *o.b.Leases {
+		if l.Class != "low" || revoked[l.LeaseID] {
+			continue
+		}
+		if out[l.Person] == nil {
+			out[l.Person] = map[string][]string{}
+		}
+		for _, r := range l.Roles {
+			if !slices.Contains(out[l.Person][l.Target], r) {
+				out[l.Person][l.Target] = append(out[l.Person][l.Target], r)
+			}
+		}
+	}
+	return out, nil
+}
+
 func (o *opened) ceiling(pins Pins, floor int64) (Object, []string) {
 	c := o.obj["ceiling"]
 	if c == nil {
