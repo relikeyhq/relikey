@@ -1,13 +1,16 @@
 # 0030: Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key
 
-- Status: proposed (draft 2, 2026-11-29), for the maintainer's review. Draft 1 had a prior-art pass and an adversarial
-  review the same day; draft 2 takes its findings and the maintainer's answers (who runs it, which keys).
+- Status: proposed (draft 3, 2026-11-29); the edge half is built on it, the maintainer accepts after reading it.
+  Draft 1 had a prior-art pass and an adversarial review the same day; draft 2 took its findings and the maintainer's
+  answers (who runs it, which keys); draft 3 the PIN by default, the node in every record, the receipt's construction
+  and KeyClerk's plan (0.29.1).
 - Date: 2026-11-29
 - Builds on: 0006 (working without a network), 0007 (visit windows, the edge's time), 0010 (Keycloak and Warpgate),
   0011 (the agent), 0013 (break-glass), 0028 (the spare's promotion); KeyClerk 0014c (phoned unlock is KeyClerk's)
   and edge protocol 1.6 section 10 (`kc-unlock-v2`). Contract C-08 (`model/contracts.yaml`); issue #27.
-- Waits for: KeyClerk checking `key_fingerprint` against the person's enrolled hardware keys (point 2). Until then
-  C-08 stays `needed`, whatever of the edge's half is built.
+- Waits for: KeyClerk 0.29.1 (a security patch, planned 2026-11-29): the desk and the checking signer check
+  `key_fingerprint` against the person's enrolled hardware keys and the person's entitlement to the target (point 2),
+  with a conformance family `unlock_request`. Until ReliKey pins it, C-08 stays `needed`.
 
 ## Context
 An edge that cannot reach the core keeps the leases it holds until they end, and grants nothing new (0006). A person
@@ -48,8 +51,10 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    hardware keys (`person_keys`, attested at enrolment) before it reads a code; ReliKey asks for it (point 10) and C-08
    is not built before it ships. At the challenge the person also proves the key is theirs and present: the agent
    asks for `ssh-keygen -Y sign -n relikey-unlock` over the challenge (edge, node, nonce) and verifies the signature
-   and the FIDO flags in it (user presence; user verification where the site requires a PIN). Accepted types are one
-   list, security keys only (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`), and the apply
+   and the FIDO flags in it: user presence and user verification (the PIN) by default; a site may drop the PIN
+   (`unlock.require_pin: false` in agent.json), never the presence. Accepted types are one
+   list, security keys only (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`; KeyClerk may refuse any
+   other fingerprint), and the apply
    layer's visit key types are brought to the same list for unlock grants (a plain `ssh-ed25519` file key is not a
    hardware key). The type name alone proves nothing; the enrolment's attestation at KeyClerk does.
 3. **Two entries, one code path.** The site admin runs `relikey-agent unlock-challenge` and `unlock` in the agent's
@@ -69,8 +74,16 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    approve less than was asked; the code binds what the approver entered). It refuses while locked out, refuses an
    unknown or expired nonce without counting it, recomputes the code and compares in constant time. A correct code
    consumes the challenge (its nonce kept as used until its expiry), writes the grant (point 1), and shows a receipt
-   code (the code's HMAC with a receipt label, 6 characters) the person reads back to the approver, who notes it
-   with KeyClerk's incident. The code is never stored or logged.
+   code the person reads back to the approver, who enters it at the desk (KeyClerk 0.30.0). Both sides compute it the
+   same way, with the unlock secret of edge protocol 1.6 section 10:
+
+   ```
+   receipt = base32(HMAC-SHA256(secret, "kc-unlock-v2-receipt|" edge "|" node "|" person "|" fingerprint "|"
+                                target "|" nonce "|" minutes "|" code))[:6]
+   ```
+
+   base32 as for the code (RFC 4648, upper case, the first 6 characters); minutes and code are the ones the unlock
+   accepted. The code is never stored or logged.
 6. **Rate limit and lock-out.** Three wrong codes for one challenge drop it. Five wrong codes on the node within an
    hour lock out unlock on that entry for 30 minutes on the boot clock (a reboot does not reset the count: it is
    stored with the floors). Settings may tighten these, never loosen past 10 an hour or under 10 minutes. The
@@ -79,8 +92,9 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    within any challenge's life (SP 800-63B-4's limits are met: under 64 bits, rate-limited, a new challenge does not
    reset the count).
 7. **The record.** Challenge, cancel, wrong code, lock-out, grant and end are events in the agent's hash-chained log
-   (`relikey.unlock.*.v1`): person, target, full fingerprint, nonce, minutes, receipt, and the challenge, grant and
-   end times; never the code. The status page shows a live unlock and a lock-out. The events reach the core with the
+   (`relikey.unlock.*.v1`): the node (its enrolment key id), person, target, full fingerprint, nonce, minutes,
+   receipt, and the challenge, grant and end times; never the code. On a two-node edge the node tells which one
+   granted it. The status page shows a live unlock and a lock-out. The events reach the core with the
    next report.
 8. **The trust boundary.** This guards against people without root on the node. Root, or the agent's user, holds the
    node's unlock key and the pinned desk unlock key and can compute any code, write a grant, or use Warpgate's admin
@@ -94,7 +108,8 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
 10. **Upstream asks (KeyClerk).** (a) A precondition: check `key_fingerprint` against the person's enrolled hardware
    keys, and that the person exists and is allowed the target, before reading a code; say why when not. (b) Keep the
    nonce and the full fingerprint in the unlock's record (today 24 characters, no nonce). (c) An optional `unlocks`
-   member in the edge report, so the desk matches each incident with its grant. (d) `unlock_max_minutes` in the
+   member in the edge report, so the desk matches each incident with its grant: {node, nonce, person, target,
+   fingerprint, minutes, receipt, granted_at, ended_at}. (d) `unlock_max_minutes` in the
    bundle, so the edge's local maximum follows the policy. (e) A reason field on the unlock form.
 
 ## Consequences
