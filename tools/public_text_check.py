@@ -63,13 +63,18 @@ def text_lines(source: str) -> list[tuple[str, str]]:
     return [(f"line {n}", line) for n, line in enumerate(text.splitlines(), 1)]
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git's empty tree (SHA-1 object format)
+
+
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=REPO, check=True, capture_output=True, text=True,
                           encoding="utf-8", errors="replace").stdout
 
 
 def range_lines(rng: str) -> list[tuple[str, str]]:
-    base, head = rng.split("..", 1)
+    """BASE..HEAD, or a bare HEAD: the estate gate passes the head alone on a first push, meaning its whole history,
+    so the diff then runs from the empty tree."""
+    base, head = rng.split("..", 1) if ".." in rng else (EMPTY_TREE, rng)
     out: list[tuple[str, str]] = []
     for sha in git("rev-list", rng).split():
         for n, line in enumerate(git("log", "-1", "--format=%B", sha).splitlines(), 1):
