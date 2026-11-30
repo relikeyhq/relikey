@@ -199,17 +199,17 @@ func TestASpareEnforcesOnlyOncePromoted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := spareMayEnforce(c); err != nil {
+	if err := coldSpareMayEnforce(c); err != nil {
 		t.Fatalf("a spare in shadow mode was refused: %v", err)
 	}
 	c.Mode = agent.Enforce
-	if err := spareMayEnforce(c); err == nil || !strings.Contains(err.Error(), "promote -statement") {
+	if err := coldSpareMayEnforce(c); err == nil || !strings.Contains(err.Error(), "promote -statement") {
 		t.Fatalf("a spare set to enforce without a promotion started: %v", err)
 	}
 	if err := promote([]string{"-config", cfg, "-statement", stmt}); err != nil {
 		t.Fatalf("promote: %v", err)
 	}
-	if err := spareMayEnforce(c); err != nil {
+	if err := coldSpareMayEnforce(c); err != nil {
 		t.Fatalf("a promoted spare was refused: %v", err)
 	}
 	plain, _, _ := promoteRig(t, 22, "", good)
@@ -218,7 +218,7 @@ func TestASpareEnforcesOnlyOncePromoted(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Mode = agent.Enforce
-	if err := spareMayEnforce(p); err != nil {
+	if err := coldSpareMayEnforce(p); err != nil {
 		t.Fatalf("a node that pins no site key was refused: %v", err)
 	}
 }

@@ -409,7 +409,7 @@ func run(args []string, once bool) error {
 	}
 	defer store.Close()
 	clk := clock.System{}
-	if err := spareMayEnforce(c); err != nil {
+	if err := coldSpareMayEnforce(c); err != nil {
 		return err
 	}
 	if c.Mode == agent.Enforce && !c.Lab && clk.BootID() == "" {

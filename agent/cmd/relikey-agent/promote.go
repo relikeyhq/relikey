@@ -124,11 +124,13 @@ func promotionNow(stateDir string, wall time.Time) (time.Time, error) {
 	return wall, nil
 }
 
-// spareMayEnforce refuses enforce mode on a node that pins the site key until its promotion is recorded (decision
-// 0028). Only a spare pins the site key (the operations guide, "A spare node"), and a spare changes nothing until the
-// site key's statement made it the active node: without this, "mode": "enforce" alone made a spare apply leases
-// beside the active node, with no activation in its report and no incident at the desk.
-func spareMayEnforce(c *Config) error {
+// coldSpareMayEnforce refuses enforce mode on a node that pins the site key until its promotion is recorded: the
+// rule of decision 0028's cold spare (point 1), where one node applies at a time. Only a spare pins the site key (the
+// operations guide, "A spare node"), and a spare changes nothing until the site key's statement made it the active
+// node: without this, "mode": "enforce" alone made a spare apply leases beside the active node, with no activation
+// in its report and no incident at the desk. Decision 0028's Option A (two whole edges, both enforcing) lifts this
+// rule by its own profile when it is built; it is the cold spare's, not every two-node edge's.
+func coldSpareMayEnforce(c *Config) error {
 	if c.Mode != agent.Enforce || c.Pins.SiteKey == "" {
 		return nil
 	}
