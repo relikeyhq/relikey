@@ -109,7 +109,7 @@ options:
                         seed a catalogue entry (risk low|elevated|privileged, default elevated) and a top group
                         carrying it; an edge target names one (repeatable)
   --keyclerk-src KEYCLERK_SRC
-                        a KeyClerk git repository to build v0.29.1 from
+                        a KeyClerk git repository to build v0.31.2 from
   --keyclerk-ref KEYCLERK_REF
                         lab only (with --lab): build KeyClerk from this git ref instead of the pinned tag, tagged
                         localhost/keyclerk:lab-<ref>, to try an unreleased KeyClerk
@@ -181,6 +181,13 @@ The enrolment key lives in deploy/secrets/keys/, mounted writable at /etc/relike
 the staged key over it there (#134). An edge installed before that moves its key once, then recreates the agent:
 
     python deploy/edge/install.py move-keys
+
+agent.json belongs to the agent's user (0600), so it is changed through the installer, never by hand: the settings the
+guides ask for (mode, the site key's pin, the metrics directory, the phoned-unlock options), each checked, written
+whole, given back to the agent. Then recreate the agent:
+
+    python deploy/edge/install.py config show
+    python deploy/edge/install.py config set mode=shadow pins.site_key=<64 hex> [--engine docker]
 
 options:
   -h, --help            show this help message and exit

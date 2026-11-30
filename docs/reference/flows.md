@@ -15,7 +15,7 @@ Every connection ReliKey allows. Only the bastion reaches the legacy zone, and t
 | F-05 | clerk | broker | http | 8080 | loopback | Admin and SCIM API (reconciler), OIDC for desk sign-in and approval proofs (core internal; KeyClerk takes plain http to loopback only). |
 | F-06 | agent | front | https | 443 | network | Pull signed lease bundles, report applied state and drift, deliver one-time lease credentials (edge to core; the edge-facing hostname, which serves the desk's edge routes only). |
 | F-07 | agent | bastion | https | 8888 | loopback | Warpgate admin API on the edge host only - role assignments with expiry, session approvals (C-01, C-02). |
-| F-08 | agent | facade | https | 17170 | loopback | Set and rotate lease credentials through the facade's admin API (lldap http_host on loopback; C-03). Never over the LDAP port the legacy system binds to (the model check refuses a shared port). |
+| F-08 | agent | facade | http | 17170 | loopback | Set and rotate lease credentials through the facade's admin API (lldap http_host on loopback; C-03). Never over the LDAP port the legacy system binds to (the model check refuses a shared port). |
 | F-09 | bastion | org-store | https | 443 | network | Upload session recordings as they happen (Warpgate object storage); the edge keeps a sized local store for what it cannot deliver (decision 0009). |
 | F-10 | bastion | legacy | ssh, rdp, vnc, mysql, postgres, https | per-target | network | The only interactive path into the legacy system; recorded. |
 | F-11 | legacy | facade | ldaps, ldap | 6360, 3890 | network | The legacy system's own LDAP bind and search. Plain LDAP only on the isolated legacy link (R-04). |

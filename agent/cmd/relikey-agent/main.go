@@ -409,6 +409,9 @@ func run(args []string, once bool) error {
 	}
 	defer store.Close()
 	clk := clock.System{}
+	if err := coldSpareMayEnforce(c); err != nil {
+		return err
+	}
 	if c.Mode == agent.Enforce && !c.Lab && clk.BootID() == "" {
 		// Without a boot id the agent cannot tell a reboot from a wall clock set back, so an
 		// expired lease could come back (AG-3).
@@ -514,7 +517,7 @@ func keygen(args []string) error {
 	seed := make([]byte, ed25519.SeedSize)
 	_, _ = rand.Read(seed)
 	// Created 0600 from the start and never over an existing key: a key edges pinned
-	// must be restored, not replaced (KeyClerk red team H7).
+	// must be restored, not replaced (KeyClerk Adversarial review H7).
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err

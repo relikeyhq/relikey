@@ -615,6 +615,545 @@
    },
    "name": "a visit on an assured attestation",
    "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "the edge's ceiling allows no phoned unlock",
+     "the person is outside the edge's ceiling"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock without the ceiling's unlock rules",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": true,
+    "refusals": []
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:7c1f-ann",
+     "roles": [],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock for a named person",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": true,
+    "refusals": []
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock for a role",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "the person is outside the ceiling's phoned-unlock rules",
+     "the person is outside the edge's ceiling"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "visitors"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock outside the persons and roles",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "a target outside the ceiling's phoned-unlock rules"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh",
+      "db"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "db"
+     ]
+    }
+   },
+   "name": "an unlock onto another target",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "longer than the ceiling's longest phoned unlock"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 45,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock longer than the rules allow",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "longer than the ceiling's longest phoned unlock"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock without minutes",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "a phoned unlock names at least one target"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "assured",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": []
+    }
+   },
+   "name": "an unlock without a target",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": false,
+    "refusals": [
+     "a phoned unlock on a basic edge needs the ceiling's consent"
+    ]
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": false,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "basic",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock on a basic attestation",
+   "policy": "ceiling"
+  },
+  {
+   "entrypoint": "keyclerk/ceiling/decision",
+   "expected": {
+    "allow": true,
+    "refusals": []
+   },
+   "input": {
+    "ceiling": {
+     "classes": [
+      "low",
+      "elevated"
+     ],
+     "max_lease_hours": 8,
+     "max_offline_hours": 72,
+     "persons": [
+      "idp:7c1f-ann"
+     ],
+     "profile": "assured",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ],
+     "unlock": {
+      "basic": true,
+      "max_minutes": 30,
+      "persons": [
+       "idp:7c1f-ann"
+      ],
+      "roles": [
+       "operators"
+      ],
+      "targets": [
+       "plc-ssh"
+      ]
+     }
+    },
+    "entry": {
+     "attested_profile": "basic",
+     "kind": "unlock",
+     "minutes": 15,
+     "person": "idp:1111-bo",
+     "roles": [
+      "operators"
+     ],
+     "targets": [
+      "plc-ssh"
+     ]
+    }
+   },
+   "name": "an unlock on a basic attestation with consent",
+   "policy": "ceiling"
   }
  ],
  "ceiling_hours": {
@@ -752,6 +1291,66 @@
      "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
      "key_id": "6a3803d5f059902a",
      "signature": "a7f0c193934e77a84cec010b145112cd1b7b6fb0135792cfdaf48a1c9c2d074035312dcb55aa75fa01fd6e08606b608e6f0fbb4b89e8db3fdca63095a67a1a01"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": true
+    },
+    "floor": 0,
+    "name": "with phoned-unlock rules (1.7)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwic2VyaWFsIjoyLCJzaWduZWRfYXQiOiIyMDI2LTEwLTIzVDEwOjAwOjAwWiIsInRhcmdldHMiOlsicGxjLXNzaCJdLCJ1bmxvY2siOnsiYmFzaWMiOmZhbHNlLCJtYXhfbWludXRlcyI6MzAsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInJvbGVzIjpbXSwidGFyZ2V0cyI6WyJwbGMtc3NoIl19fQ==",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "b0a70cdd55e55cbe160abbc08ca5bbbbc0031f8ea5d10e10a605e82672936f628d0be2fc377aef1df497a12ea89d5a317e78b821d2f43ab2fcfd4e0392496f09"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "phoned-unlock rules without a target",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwic2VyaWFsIjoyLCJzaWduZWRfYXQiOiIyMDI2LTEwLTIzVDEwOjAwOjAwWiIsInRhcmdldHMiOlsicGxjLXNzaCJdLCJ1bmxvY2siOnsiYmFzaWMiOmZhbHNlLCJtYXhfbWludXRlcyI6MzAsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInJvbGVzIjpbXSwidGFyZ2V0cyI6W119fQ==",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "496268e7d8d780f5ecb82ddcdf23e5bd12d3c7d0d0838e99d1d335d0e8f14436e81829f0194f98c5ddfd72f8c6a89e16509c5fbed92811bbd5080a1dd3410e0a"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "phoned-unlock rules with an unknown member",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwic2VyaWFsIjoyLCJzaWduZWRfYXQiOiIyMDI2LTEwLTIzVDEwOjAwOjAwWiIsInRhcmdldHMiOlsicGxjLXNzaCJdLCJ1bmxvY2siOnsiYmFzaWMiOmZhbHNlLCJob3VycyI6MSwibWF4X21pbnV0ZXMiOjMwLCJwZXJzb25zIjpbImlkcDo3YzFmLWFubiJdLCJyb2xlcyI6W10sInRhcmdldHMiOlsicGxjLXNzaCJdfX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "d1d337dab27b60fbd179d2ed38a2648e2d30200cbc7992315cc8698358d962058e3dd53b0657683007077349b342fa9515166e824e61676d0b0fdee512b0de0c"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "an unknown member beside unlock",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbG9jayI6eyJiYXNpYyI6ZmFsc2UsIm1heF9taW51dGVzIjozMCwicGVyc29ucyI6WyJpZHA6N2MxZi1hbm4iXSwicm9sZXMiOltdLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0sInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwic2VyaWFsIjoyLCJzaWduZWRfYXQiOiIyMDI2LTEwLTIzVDEwOjAwOjAwWiIsInRhcmdldHMiOlsicGxjLXNzaCJdfQ==",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "32a3b87210365767d9c772561a87f5fc248db067d87c24bd15a99c17ad8921881de99c4f07d857b4c1982b0fd956c973928af5d7a779741a33a1b50cde4bf206"
     }
    }
   ],
@@ -1080,7 +1679,7 @@
   "note": "verify_module(bytes, sha256)"
  },
  "modules": {
-  "ceiling": "8db9a04fe3e2e886de8d6af2fcc8cb52163860b4480ed7ff85efde29c1876d1c",
+  "ceiling": "b58e4159fb87bfcff839d7734cc03bdbf3d564f8e3b1c8a59f58d00c6afc9b10",
   "edge": "415e5980546c8794506b196b9601686906f051a51fd62b4a7c2d847c13a555a5"
  },
  "note": "evaluate each input against the module named; the result must equal expected (sets as sorted lists)",
@@ -2373,6 +2972,150 @@
   ],
   "note": "edge protocol 1.6, section 14: verify_site(sealed, site_key, edge, purpose, now): a provisional replacement is kc-edge-site-v1; a promotion is kc-edge-site-v2 with not_after, after at and at most 24 hours later, refused once now passes it"
  },
+ "site_pin": {
+  "cases": [
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": true
+    },
+    "name": "a pin the site key and the officer signed",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJvZmZpY2VyX2tleSI6IjAwZTNjNTZiOTFhYjBhMDE3MTc0Yjk2NjQ1ZWFmOTI4MzY2Y2RiYWUxZTg3ZmQyMWJmODY2NjFkODZmM2U3ZWYiLCJzaXRlX2tleSI6ImMwNTBjNTYzN2E0NGZhODYyOWZmZjNjY2NjZTIzMDBjYjM2MmE2M2Q5OWQ5NWZjNTQxNDUyNjZmNDMzMjQ0NWEifQ==",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "8031a49e6f12aff2be28770a705c142b74cce28e08fbbf6dc5fd1f741cf2b45552a694e22a1b1aaf910a067033e81c47057ef83627acf3869ed07d65ab2d4300"
+      },
+      {
+       "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+       "key_id": "4b735ac174e40636",
+       "signature": "cf16598f36c75a785b7aad16377fd1242dcf6d712c42075d97d4b32432bd44de8054630ad104778c4312e3a8a8aea074ae8c7d3773324591e6e546545664ff0e"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   },
+   {
+    "edge": "edge-b",
+    "expected": {
+     "ok": false
+    },
+    "name": "for another edge",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJvZmZpY2VyX2tleSI6IjAwZTNjNTZiOTFhYjBhMDE3MTc0Yjk2NjQ1ZWFmOTI4MzY2Y2RiYWUxZTg3ZmQyMWJmODY2NjFkODZmM2U3ZWYiLCJzaXRlX2tleSI6ImMwNTBjNTYzN2E0NGZhODYyOWZmZjNjY2NjZTIzMDBjYjM2MmE2M2Q5OWQ5NWZjNTQxNDUyNjZmNDMzMjQ0NWEifQ==",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "8031a49e6f12aff2be28770a705c142b74cce28e08fbbf6dc5fd1f741cf2b45552a694e22a1b1aaf910a067033e81c47057ef83627acf3869ed07d65ab2d4300"
+      },
+      {
+       "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+       "key_id": "4b735ac174e40636",
+       "signature": "cf16598f36c75a785b7aad16377fd1242dcf6d712c42075d97d4b32432bd44de8054630ad104778c4312e3a8a8aea074ae8c7d3773324591e6e546545664ff0e"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "name": "signed by the officer only",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJvZmZpY2VyX2tleSI6IjAwZTNjNTZiOTFhYjBhMDE3MTc0Yjk2NjQ1ZWFmOTI4MzY2Y2RiYWUxZTg3ZmQyMWJmODY2NjFkODZmM2U3ZWYiLCJzaXRlX2tleSI6ImMwNTBjNTYzN2E0NGZhODYyOWZmZjNjY2NjZTIzMDBjYjM2MmE2M2Q5OWQ5NWZjNTQxNDUyNjZmNDMzMjQ0NWEifQ==",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "8031a49e6f12aff2be28770a705c142b74cce28e08fbbf6dc5fd1f741cf2b45552a694e22a1b1aaf910a067033e81c47057ef83627acf3869ed07d65ab2d4300"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "name": "signed by another key than the site key",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJvZmZpY2VyX2tleSI6IjAwZTNjNTZiOTFhYjBhMDE3MTc0Yjk2NjQ1ZWFmOTI4MzY2Y2RiYWUxZTg3ZmQyMWJmODY2NjFkODZmM2U3ZWYiLCJzaXRlX2tleSI6ImMwNTBjNTYzN2E0NGZhODYyOWZmZjNjY2NjZTIzMDBjYjM2MmE2M2Q5OWQ5NWZjNTQxNDUyNjZmNDMzMjQ0NWEifQ==",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "8031a49e6f12aff2be28770a705c142b74cce28e08fbbf6dc5fd1f741cf2b45552a694e22a1b1aaf910a067033e81c47057ef83627acf3869ed07d65ab2d4300"
+      },
+      {
+       "key": "c86d01ad8b2fb694b22ff60e3c9d9e7ed90db5604772b74450d40913b9a9cbaf",
+       "key_id": "e577275f191892ed",
+       "signature": "bf55474a34ec124a996f5b483865fe919af9486ed00cac5fe8be7187ad4e32e05f4ac34521009899169cf00d3194b5baa594ebea036cded8fb3704285a6b8f0e"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "name": "naming another site key",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJvZmZpY2VyX2tleSI6IjAwZTNjNTZiOTFhYjBhMDE3MTc0Yjk2NjQ1ZWFmOTI4MzY2Y2RiYWUxZTg3ZmQyMWJmODY2NjFkODZmM2U3ZWYiLCJzaXRlX2tleSI6ImM4NmQwMWFkOGIyZmI2OTRiMjJmZjYwZTNjOWQ5ZTdlZDkwZGI1NjA0NzcyYjc0NDUwZDQwOTEzYjlhOWNiYWYifQ==",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "b73dec3a32a7d717d807d62220f2567fb2f567647b88c9241baa8ea23ccb75404730217b11b2521f13b070efa27b36f07a90ed5a7615ae49ca92f7cf28901e01"
+      },
+      {
+       "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+       "key_id": "4b735ac174e40636",
+       "signature": "981ebb214e53159bca7a322e7d37e3e73b7962718497fb32184e65a66effa55222c5124d04d84558d020551da460ee57d962c7bc57dc3662a480030001b91909"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "name": "with another member",
+    "officer_key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+    "sealed": {
+     "bytes": "eyJhdCI6IjIwMjYtMTEtMzBUMDk6MDA6MDBaIiwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2Utc2l0ZS1waW4tdjEiLCJub3RlIjoieCIsIm9mZmljZXJfa2V5IjoiMDBlM2M1NmI5MWFiMGEwMTcxNzRiOTY2NDVlYWY5MjgzNjZjZGJhZTFlODdmZDIxYmY4NjY2MWQ4NmYzZTdlZiIsInNpdGVfa2V5IjoiYzA1MGM1NjM3YTQ0ZmE4NjI5ZmZmM2NjY2NlMjMwMGNiMzYyYTYzZDk5ZDk1ZmM1NDE0NTI2NmY0MzMyNDQ1YSJ9",
+     "signatures": [
+      {
+       "key": "00e3c56b91ab0a017174b96645eaf928366cdbae1e87fd21bf86661d86f3e7ef",
+       "key_id": "b5012793a0020228",
+       "signature": "7c669a4833109f81feed04ec941527cc916caefa6ce4c246eac18bb2548502859b8b7acda309a19b787a709046201248fdb411536a5cb77721556b96d26e240a"
+      },
+      {
+       "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+       "key_id": "4b735ac174e40636",
+       "signature": "a92020591c92bc00bae5362f834b4b89041004b7991a825acec2f6d8cbe53eebe5a2e8b7b2b5e487d230de8b33c3a83cc3b2928b3f26f69daa081715abd07601"
+      }
+     ]
+    },
+    "site_key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a"
+   }
+  ],
+  "note": "a site key's pin (kc-edge-site-pin-v1, edge protocol 1.7): {edge, site_key, officer_key, at}, signed by exactly the site key and the officer over the same bytes, for this edge, site key and officer key: ok"
+ },
  "ssh_fingerprint": {
   "cases": [
    {
@@ -2456,7 +3199,7 @@
     "ssh_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAAAXg="
    }
   ],
-  "note": "the OpenSSH SHA256 fingerprint of a public key line: SHA256: and the unpadded base64 of the key blob's SHA-256; null for anything that is not a key line (KeyClerk 0.29.1)"
+  "note": "a public key line's type read from its blob (key_type) and its OpenSSH SHA256 fingerprint: SHA256: and the unpadded base64 of the key blob's SHA-256; null for both when the blob is not a key of the type the line names (KeyClerk 0.29.1)"
  },
  "start_time": {
   "cases": [
@@ -3257,6 +4000,83 @@
   ],
   "note": "what a phoned unlock may be bound to (the phoned-unlock binding, KeyClerk 0.29.1): bound, or the first of format, no_key, not_enrolled, software_key, no_lease, for the person's live key lines, the request's fingerprint and whether they hold a lease for the target at this edge now; the desk and the checking signer refuse unless bound"
  },
+ "unlock_receipt": {
+  "cases": [
+   {
+    "code": "NHLQ22I6CG",
+    "desk_private": "1111111111111111111111111111111111111111111111111111111111111117",
+    "desk_public": "BCGq5Q3VnMjl_4j5llq_da6J_U2lc0ZRJUxAfY0xoxjFf2BacIN7nWMmWq6HzIuZ2ArAuAH6QomKMSAn4kjmr3E",
+    "edge": "edge-a",
+    "edge_private": "2222222222222222222222222222222222222222222222222222222222222229",
+    "edge_public": "BK9FGT6DhiUY8_MsmQHObZvcmcc0HFuiqL_wI-6JH0KF9H4YYs1znBX-BuEZCxGsAfYyhkO0OjZ5of6kVKGAeZA",
+    "expected": {
+     "receipt": "RPFPZ7"
+    },
+    "fingerprint": "SHA256:abcdefghijklmnop",
+    "minutes": 30,
+    "name": "the receipt both sides compute",
+    "node": "7599776c3085e3f9",
+    "nonce": "n0nce0001",
+    "person": "idp:7c1f-ann",
+    "target": "plc-ssh"
+   },
+   {
+    "code": "AAAAAAAAAA",
+    "desk_private": "1111111111111111111111111111111111111111111111111111111111111117",
+    "desk_public": "BCGq5Q3VnMjl_4j5llq_da6J_U2lc0ZRJUxAfY0xoxjFf2BacIN7nWMmWq6HzIuZ2ArAuAH6QomKMSAn4kjmr3E",
+    "edge": "edge-a",
+    "edge_private": "2222222222222222222222222222222222222222222222222222222222222229",
+    "edge_public": "BK9FGT6DhiUY8_MsmQHObZvcmcc0HFuiqL_wI-6JH0KF9H4YYs1znBX-BuEZCxGsAfYyhkO0OjZ5of6kVKGAeZA",
+    "expected": {
+     "receipt": "NDB2LV"
+    },
+    "fingerprint": "SHA256:abcdefghijklmnop",
+    "minutes": 30,
+    "name": "another code gives another receipt",
+    "node": "7599776c3085e3f9",
+    "nonce": "n0nce0001",
+    "person": "idp:7c1f-ann",
+    "target": "plc-ssh"
+   },
+   {
+    "code": "NHLQ22I6CG",
+    "desk_private": "1111111111111111111111111111111111111111111111111111111111111117",
+    "desk_public": "BCGq5Q3VnMjl_4j5llq_da6J_U2lc0ZRJUxAfY0xoxjFf2BacIN7nWMmWq6HzIuZ2ArAuAH6QomKMSAn4kjmr3E",
+    "edge": "edge-a",
+    "edge_private": "2222222222222222222222222222222222222222222222222222222222222229",
+    "edge_public": "BK9FGT6DhiUY8_MsmQHObZvcmcc0HFuiqL_wI-6JH0KF9H4YYs1znBX-BuEZCxGsAfYyhkO0OjZ5of6kVKGAeZA",
+    "expected": {
+     "receipt": "MV2SM7"
+    },
+    "fingerprint": "SHA256:abcdefghijklmnop",
+    "minutes": 30,
+    "name": "another nonce gives another receipt",
+    "node": "7599776c3085e3f9",
+    "nonce": "n0nce0002",
+    "person": "idp:7c1f-ann",
+    "target": "plc-ssh"
+   },
+   {
+    "code": "NHLQ22I6CG",
+    "desk_private": "1111111111111111111111111111111111111111111111111111111111111117",
+    "desk_public": "BCGq5Q3VnMjl_4j5llq_da6J_U2lc0ZRJUxAfY0xoxjFf2BacIN7nWMmWq6HzIuZ2ArAuAH6QomKMSAn4kjmr3E",
+    "edge": "edge-a",
+    "edge_private": "2222222222222222222222222222222222222222222222222222222222222229",
+    "edge_public": "BK9FGT6DhiUY8_MsmQHObZvcmcc0HFuiqL_wI-6JH0KF9H4YYs1znBX-BuEZCxGsAfYyhkO0OjZ5of6kVKGAeZA",
+    "expected": {
+     "receipt": null
+    },
+    "fingerprint": "SHA256:abcdefghijklmnop",
+    "minutes": 30,
+    "name": "a field with a pipe is refused",
+    "node": "7599776c3085e3f9",
+    "nonce": "n0nce0001",
+    "person": "idp:7c1f-ann",
+    "target": "plc|ssh"
+   }
+  ],
+  "note": "the receipt a node shows once it granted from a phoned unlock code (edge protocol 1.7): base32 of HMAC-SHA256 under the unlock secret over kc-unlock-v2-receipt and the unlock's fields and the code, the first 6 characters; computed from either side as for unlock, both equal expected.receipt, or both refuse (null)"
+ },
  "verifier": {
   "cases": [
    {
@@ -4019,6 +4839,120 @@
      "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
      "key_id": "34750f98bd59fcfc",
      "signature": "8a15dd56cec1d7d23867feef41e405f6569677c0713538fd231ed9b387592e3dbff76d53707d5f0ef4e242a87b5a6ab29f0afead380ca296b0e314742b584f0c"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [
+      "L-1"
+     ],
+     "ok": true,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a bundle with the unlock limits (1.7)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInVubG9ja19saW1pdHMiOnsibWF4X21pbnV0ZXMiOjYwLCJwZXJfaG91ciI6M30sInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "27292d4171c0bdf411a623fef849602cac8d82b3a63c06ca44d5e386256e580766b69eac0ffbb3c54f60b6e1508cf0cb391b59e0b2169533cc8d0ce7a30ae80b"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": null,
+     "governed_roles": null,
+     "leases": [],
+     "ok": false,
+     "state": null,
+     "visit_leases": []
+    },
+    "name": "unlock limits past a day (1.7)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInVubG9ja19saW1pdHMiOnsibWF4X21pbnV0ZXMiOjE0NDEsInBlcl9ob3VyIjozfSwidmlzaXRfbGVhc2VzIjpbXX0=",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "a743a5ecfc2e81f5b645e71444f8838f3f15fe5cc1e11dfa32eee6e168a16852e5d20641c8d3a02e12932ef65dcbeab8b2cce983b320819c4df30fc4baaa7a02"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": null,
+     "governed_roles": null,
+     "leases": [],
+     "ok": false,
+     "state": null,
+     "visit_leases": []
+    },
+    "name": "unlock limits with another member (1.7)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInVubG9ja19saW1pdHMiOnsibWF4X21pbnV0ZXMiOjYwLCJwZXJfZGF5Ijo5LCJwZXJfaG91ciI6M30sInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "43f0fbdb5c1804863f1a6a408a3d0566549d6937c8cb20de524ec5dc7af28fb22c5aa6729e9c4dba004d3866304f46704ac2b938998cb20e87b3447c0804e60d"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": null,
+     "governed_roles": null,
+     "leases": [],
+     "ok": false,
+     "state": null,
+     "visit_leases": []
+    },
+    "name": "a null unlock_limits (1.7)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInVubG9ja19saW1pdHMiOm51bGwsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "27fdff7f65e62175f4203b0c954e2b13a66d12fe2ccd57c47757ee8abd2ac229521b091e5a23fedb815230cf6260b18e30140072b379e16bb2cb2ef4b744710b"
     },
     "state": {
      "serial": 6

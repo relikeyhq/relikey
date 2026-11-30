@@ -16,13 +16,18 @@ starts the rest and prints what an edge's install.py needs: the desk's certifica
 import argparse
 import datetime
 import hashlib
+import io
 import ipaddress
 import json
 import os
+import platform
 import re
 import secrets
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -30,8 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 CORE = ROOT / "deploy" / "core"
-KEYCLERK_VERSION = "0.29.1"                      # model/components.yaml, id clerk
-KEYCLERK_COMMIT = "37144b236a25b1a2dca038904e5b8bdcc5af1068"   # the signed tag v0.29.1 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
+KEYCLERK_VERSION = "0.31.2"                      # model/components.yaml, id clerk
+KEYCLERK_POLICIES = ("ceiling", "edge", "identity", "second_key", "tree", "view", "visits")   # in v0.31.2
+KEYCLERK_COMMIT = "20456c262a3ff6c8bb8a65e8a2be6f39b0773c82"   # the signed tag v0.31.2 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
 KEYCLERK_UID = 10001
 HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 
@@ -175,6 +181,75 @@ def write_identity_key() -> Path:
     """identity.pub from mark.key, for the signer's --identity-key; rewritten whenever mark.key is (never stale)."""
     return write("identity.pub", identity_key_hex((SECRETS / "mark.key").read_text(encoding="utf-8")) + "\n",
                  keep=False)
+
+
+def unbuilt_policies(tree: Path) -> list[str]:
+    """The policies a KeyClerk tree carries only as their build record: from 0.31 the compiled WebAssembly is out of
+    git (KeyClerk's Scorecard Binary-Artifacts), and its release compiles each one from source against its record."""
+    pol = tree / "keyclerk" / "policy"
+    return sorted(r.name.removesuffix(".build") for r in pol.glob("*.wasm.build") if not (pol / r.stem).exists())
+
+
+def build_keyclerk(engine: str, src: str, ref: str, image: str, expect: tuple[str, ...] = ()) -> None:
+    """KeyClerk's image from ref (already verified when pinned): the tree from git archive, its policies compiled the
+    way KeyClerk's release compiles them (its tools/fetch_opa.py, a pinned OPA checked by sha256, then
+    tools/build_policy.py --from-records, which writes a policy only when its bytes are its record's), then KeyClerk's
+    own Containerfile. Nothing in the image is taken from KeyClerk's CI. For the pinned release ref is the pinned
+    commit itself, archived without replace objects or local export attributes (so the tree is the signed one), and
+    expect names every policy the release must carry, so a tree missing one is refused even with no record for it."""
+    work = Path(tempfile.mkdtemp(prefix="relikey-keyclerk-"))
+    try:
+        tree, tools = work / "tree", work / "opa"
+        tree.mkdir()
+        tools.mkdir()
+        info = Path(subprocess.run(["git", "-C", src, "rev-parse", "--git-path", "info/attributes"], capture_output=True,
+                                   text=True, cwd=src).stdout.strip() or "/nonexistent")
+        if not info.is_absolute():
+            info = Path(src) / info
+        if info.exists() and "export-" in info.read_text(encoding="utf-8", errors="replace"):
+            sys.exit(f"{info} changes what git archive exports (export-ignore or export-subst): remove it, then run "
+                     "this installer again; the image is built only from the signed tree as it is")
+        archive = subprocess.run(["git", "--no-replace-objects", "-C", src, "archive", "--end-of-options", ref],
+                                 capture_output=True)
+        if archive.returncode != 0:
+            sys.exit(f"git archive {ref} failed in {src}: {archive.stderr.decode(errors='replace').strip()}; check that "
+                     "the ref exists there, then run this installer again: it keeps every secret it wrote")
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as t:
+            t.extractall(tree, filter="data")
+        missing = unbuilt_policies(tree)
+        if missing:
+            if platform.machine().lower() not in ("x86_64", "amd64"):
+                sys.exit(f"KeyClerk {ref} ships its policies as source ({', '.join(missing)}), and its OPA pin is for "
+                         "linux/amd64 only: build the image on an amd64 host, or use KeyClerk's published image")
+            # the tag's own tools run on this host: isolated mode (-I), and only what they need from the environment
+            keep = ("HOME", "LANG", "TMPDIR", "SSL_CERT_FILE", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
+            env = {k: os.environ[k] for k in keep if k in os.environ}
+            env["PATH"] = f"{tools}{os.pathsep}/usr/local/bin{os.pathsep}/usr/bin{os.pathsep}/bin"
+            for step in (["tools/fetch_opa.py", "--dest", str(tools / "opa")], ["tools/build_policy.py", "--from-records"]):
+                r = subprocess.run([sys.executable, "-I", *step], cwd=tree, env=env, capture_output=True, text=True)
+                if r.returncode != 0:
+                    sys.exit(f"KeyClerk {ref}: {step[0]} failed, so its policies cannot be compiled and its desk would "
+                             f"answer 500 on every policy call; refusing to build it.\n{(r.stdout + r.stderr).strip()}\n"
+                             "Check this host reaches github.com (OPA's release), then run this installer again")
+            still = unbuilt_policies(tree)
+            if still:
+                sys.exit(f"KeyClerk {ref}: {', '.join(still)} not compiled to their records; refusing to build it")
+            print(f"KeyClerk {ref}: {len(missing)} policies compiled from source and checked against their records")
+        pol = tree / "keyclerk" / "policy"
+        if expect:   # the pin and the tag must name the same policies: a bump that adds one fails here, not at run time
+            recorded = sorted(r.name.removesuffix(".wasm.build") for r in pol.glob("*.wasm.build"))
+            if recorded != sorted(expect):
+                sys.exit(f"KeyClerk {ref} records the policies {', '.join(recorded)}; KEYCLERK_POLICIES names "
+                         f"{', '.join(sorted(expect))}. Update KEYCLERK_POLICIES with the pin (deploy/core/install.py), "
+                         "then run this installer again")
+        absent = [n for n in expect if not (pol / f"{n}.wasm").exists()]
+        if absent:
+            sys.exit(f"KeyClerk {ref}: the policies {', '.join(absent)} are missing from the tree (KEYCLERK_POLICIES "
+                     "names every one the pinned release carries); refusing to build a desk without them")
+        # -f names the Containerfile: podman finds it by default, docker only looks for "Dockerfile" (full-stack run)
+        subprocess.run([engine, "build", "-f", str(tree / "Containerfile"), "-t", image, str(tree)], check=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def upgrade_029_main(argv: list[str]) -> int:
@@ -379,7 +454,8 @@ def main() -> int:
         ref, image = f"v{KEYCLERK_VERSION}", f"localhost/keyclerk:{KEYCLERK_VERSION}"
         if o.keyclerk_ref:   # a lab trying an unreleased KeyClerk: its own image name, never the pinned one
             ref, image = o.keyclerk_ref, "localhost/keyclerk:lab-" + "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in o.keyclerk_ref)
-            print(f"lab: KeyClerk built from {ref} as {image}, not the pinned v{KEYCLERK_VERSION}", file=sys.stderr)
+            print(f"lab: KeyClerk built from {ref} as {image}, not the pinned v{KEYCLERK_VERSION}: this runs {ref}'s "
+                  "own tools on this host, unverified", file=sys.stderr)
         if not o.keyclerk_ref:   # the pinned release: a good signature from the pinned key, on the pinned commit
             signers = CORE / "keyclerk.allowed_signers"
             v = subprocess.run(["git", "-C", o.keyclerk_src, "-c", f"gpg.ssh.allowedSignersFile={signers}", "tag", "-v", ref],
@@ -394,12 +470,10 @@ def main() -> int:
                 sys.exit(f"KeyClerk {ref} resolves to {commit or 'nothing'}, not the pinned {KEYCLERK_COMMIT}; "
                          "refusing. A moved tag is never built: fetch the tags again from KeyClerk's own repository "
                          "(git fetch --tags --force), and if it still differs, report it to the ReliKey maintainers")
-        archive = subprocess.Popen(["git", "-C", o.keyclerk_src, "archive", "--end-of-options", ref], stdout=subprocess.PIPE)
-        # -f names the Containerfile: podman finds it by default, docker only looks for "Dockerfile" (full-stack run)
-        subprocess.run([o.engine, "build", "-f", "Containerfile", "-t", image, "-"], stdin=archive.stdout, check=True)
-        if archive.wait() != 0:
-            sys.exit(f"git archive {ref} failed in {o.keyclerk_src} (its message is above); check that the ref exists "
-                     "there, then run this installer again: it keeps every secret it wrote")
+        if o.keyclerk_ref:
+            build_keyclerk(o.engine, o.keyclerk_src, ref, image)
+        else:   # the commit the signature was checked on, not the tag name again
+            build_keyclerk(o.engine, o.keyclerk_src, KEYCLERK_COMMIT, image, KEYCLERK_POLICIES)
         if o.keyclerk_ref:
             with open(SECRETS / "core.env", "a", encoding="utf-8") as f:
                 f.write(f"KEYCLERK_IMAGE={image}\n")

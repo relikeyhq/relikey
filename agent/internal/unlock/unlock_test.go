@@ -12,7 +12,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,7 +236,7 @@ func TestAnUnlockGrantsOnceForItsMinutes(t *testing.T) {
 	if g.Account != "unlock-"+strings.ToLower(ch.Nonce[:8]) || g.Role != "plc-operators" || g.Minutes != 20 || len(g.Receipt) != 6 {
 		t.Fatalf("grant %+v", g)
 	}
-	if g.Receipt != Receipt(secret, "plant-a", "n1", "op:ann", ch.Fingerprint, "plc-ssh", ch.Nonce, 20, code) {
+	if r, _ := Receipt(secret, "plant-a", "n1", "op:ann", ch.Fingerprint, "plc-ssh", ch.Nonce, 20, code); g.Receipt != r {
 		t.Fatal("the receipt is not the documented construction")
 	}
 	v := VisitLeases(Live(st, c), c)
@@ -469,15 +472,183 @@ func TestTheCeilingJudgesTheChallengeAndTheCode(t *testing.T) {
 	}
 }
 
-// Until edge protocol 1.7 the officer's ceiling has no unlock rules, so the real judge refuses every grant and says
-// why (decision 0030 point 1, KeyClerk 0.30.0).
-func TestTheRealCeilingRefusesEveryUnlockUntilProtocol17(t *testing.T) {
+// A ceiling without unlock rules (edge protocol 1.7) refuses every grant and says why; one with them allows the
+// person it names, for at most its minutes (decision 0030 point 1, KeyClerk 0.30.0).
+func TestTheRealCeilingJudgesUnlocksByItsUnlockRules(t *testing.T) {
 	ceiling := `{"edge":"plant-a","persons":["op:ann"],"roles":["plc-operators"],"targets":["plc-ssh"],"classes":["low"],"max_lease_hours":24,"max_offline_hours":24,"profile":"basic","serial":1}`
-	err := CeilingJudge(ceiling)("op:ann", "plc-ssh", "plc-operators", 30)
-	if err == nil || !strings.Contains(err.Error(), "no unlock rules") || !strings.Contains(err.Error(), "0.30.0") {
+	err := CeilingJudge(ceiling, nil)("op:ann", "plc-ssh", "plc-operators", 30)
+	if err == nil || !strings.Contains(err.Error(), "allows no phoned unlock") {
 		t.Fatalf("the ceiling allowed an unlock or did not say why: %v", err)
 	}
-	if err := CeilingJudge("not json")("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
+	withRules := strings.Replace(ceiling, `"edge":"plant-a",`, `"edge":"plant-a","unlock":{"basic":true,"max_minutes":30,"persons":["op:ann"],"roles":[],"targets":["plc-ssh"]},`, 1)
+	if err := CeilingJudge(withRules, nil)("op:ann", "plc-ssh", "plc-operators", 30); err != nil {
+		t.Fatalf("the unlock rules name ann for 30 minutes: %v", err)
+	}
+	if err := CeilingJudge(withRules, nil)("op:ann", "plc-ssh", "plc-operators", 31); err == nil || !strings.Contains(err.Error(), "longest phoned unlock") {
+		t.Fatalf("31 minutes past a 30-minute rule: %v", err)
+	}
+	if err := CeilingJudge(withRules, nil)("op:bob", "plc-ssh", "plc-operators", 10); err == nil {
+		t.Fatal("a person the unlock rules do not name was allowed")
+	}
+	byRole := strings.Replace(ceiling, `"edge":"plant-a",`, `"edge":"plant-a","unlock":{"basic":true,"max_minutes":30,"persons":[],"roles":["plc-operators"],"targets":["plc-ssh"]},`, 1)
+	roles := map[string]map[string][]string{"op:cat": {"plc-ssh": {"plc-operators"}}}
+	if err := CeilingJudge(byRole, roles)("op:cat", "plc-ssh", "plc-operators", 10); err != nil {
+		t.Fatalf("cat holds a low-class lease with the rule's role: %v", err)
+	}
+	if err := CeilingJudge(byRole, roles)("op:dan", "plc-ssh", "plc-operators", 10); err == nil {
+		t.Fatal("dan holds no low-class lease with the role, yet the target's role let him in")
+	}
+	if err := CeilingJudge("not json", nil)("op:ann", "plc-ssh", "plc-operators", 30); err == nil {
 		t.Fatal("a broken stored ceiling allowed an unlock")
+	}
+}
+
+func TestThePolicysLimitsOnlyTighten(t *testing.T) {
+	p := params()
+	if q := p.Tighten(nil); q.MaxMinutes != p.MaxMinutes || q.GrantsPerHour != 0 || q.ChallengesPerHour != p.ChallengesPerHour {
+		t.Fatalf("no limits changed the settings: %+v", q)
+	}
+	q := p.Tighten(&Limits{MaxMinutes: 30, PerHour: 2}) // own: the defaults, 60 minutes and 10 challenges
+	if q.MaxMinutes != 30 || q.GrantsPerHour != 2 || q.ChallengesPerHour != p.ChallengesPerHour || q.Check() != nil {
+		t.Fatalf("the policy's tighter limits were not taken: %+v", q)
+	}
+	p.MaxMinutes, p.ChallengesPerHour = 20, 3
+	q = p.Tighten(&Limits{MaxMinutes: 1440, PerHour: 60})
+	if q.MaxMinutes != 20 || q.ChallengesPerHour != 3 || q.GrantsPerHour != 60 || q.Check() != nil {
+		t.Fatalf("the policy loosened the node's own limits: %+v", q)
+	}
+	st, c := &State{}, fakeClock()
+	k := newSKEd25519(t)
+	if _, err := NewChallenge(st, c, p.Tighten(&Limits{MaxMinutes: 10, PerHour: 5}), rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 15, k.line); err == nil ||
+		!strings.Contains(err.Error(), "1 to 10") {
+		t.Fatalf("a challenge past the policy's longest unlock was taken: %v", err)
+	}
+}
+
+func TestThePolicyCapsUnlocksAnHour(t *testing.T) {
+	st, c := &State{}, fakeClock()
+	p := params().Tighten(&Limits{MaxMinutes: 60, PerHour: 2})
+	for _, who := range []string{"op:ann", "op:bob"} {
+		ch, code := proven(t, st, c, p, EntryAdmin, who, 5)
+		if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Advance(10 * time.Minute) // both grants ended; the hour has not
+	Prune(st, c, p)
+	k := newSKEd25519(t)
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:cat", "plc-ssh", 5, k.line); err == nil ||
+		!strings.Contains(err.Error(), "unlock_limits") {
+		t.Fatalf("a third unlock within the hour was started: %v", err)
+	}
+	// The code is checked against the cap too, before it is compared: a capped code never counts as a wrong one.
+	q := p
+	q.GrantsPerHour = 0
+	ch, code := proven(t, st, c, q, EntryAdmin, "op:cat", 5)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err == nil || !strings.Contains(err.Error(), "unlock_limits") {
+		t.Fatalf("a code past the hour's cap granted: %v", err)
+	}
+	if st.countWrong(c, EntryAdmin) != 0 {
+		t.Fatal("a capped code counted as a wrong one")
+	}
+	c.Advance(50 * time.Minute) // the hour since the first grant has passed
+	Prune(st, c, p)
+	ch, code = proven(t, st, c, p, EntryAdmin, "op:cat", 5)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+		t.Fatalf("after the hour an unlock is still refused: %v", err)
+	}
+}
+
+func TestAGrantIsReportedUntilItsEndIsDelivered(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 20)
+	g, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := ForReport(st)
+	want := kcedge.UnlockGrant{Node: "n1", Nonce: ch.Nonce, Person: "op:ann", Target: "plc-ssh", Fingerprint: ch.Fingerprint,
+		Minutes: 20, Receipt: g.Receipt, GrantedAt: "2026-11-29T12:00:00Z"}
+	if len(sent) != 1 || sent[0].EndedAt != nil || sent[0] != want {
+		t.Fatalf("report %+v, want %+v", sent, want)
+	}
+	Delivered(st, sent)
+	if len(st.Reported) != 1 {
+		t.Fatal("a running grant was dropped once reported")
+	}
+	c.Advance(25 * time.Minute) // the tick comes late: the end is still when the minutes ran out
+	Prune(st, c, p)
+	sent = ForReport(st)
+	if len(sent) != 1 || sent[0].EndedAt == nil || *sent[0].EndedAt != "2026-11-29T12:20:00Z" {
+		t.Fatalf("the ended grant reports %+v", sent)
+	}
+	Delivered(st, nil) // a report not delivered drops nothing
+	if len(st.Reported) != 1 {
+		t.Fatal("an undelivered end was dropped")
+	}
+	Delivered(st, sent)
+	if len(st.Reported) != 0 {
+		t.Fatalf("a delivered end stayed: %+v", st.Reported)
+	}
+}
+
+func TestARebootEndsAReportedGrantAtOnce(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 60)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(10 * time.Minute)
+	c.ID, c.Up = "boot-2", time.Minute
+	Prune(st, c, p)
+	if r := ForReport(st); len(r) != 1 || r[0].EndedAt == nil || *r[0].EndedAt != c.Now().UTC().Format(time.RFC3339) {
+		t.Fatalf("a reboot's end reports %+v", r)
+	}
+}
+
+// The wire shape is KeyClerk 0.30.0's UNLOCK_GRANT_FIELDS exactly, ended_at null while the grant runs.
+func TestTheUnlockGrantIsKeyClerksShape(t *testing.T) {
+	b, err := json.Marshal(kcedge.UnlockGrant{Node: "n", Nonce: "x", Person: "op:a", Target: "t", Fingerprint: "f", Minutes: 1,
+		Receipt: "ABCDEF", GrantedAt: "2026-11-29T12:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	keys := slices.Sorted(maps.Keys(m))
+	want := []string{"ended_at", "fingerprint", "granted_at", "minutes", "node", "nonce", "person", "receipt", "target"}
+	if !slices.Equal(keys, want) || m["ended_at"] != nil {
+		t.Fatalf("fields %v (ended_at %v), want %v", keys, m["ended_at"], want)
+	}
+}
+
+// adversarial review 2026-11-30: limits no bundle may carry never loosen (0 is "the default" and "no cap" to the settings), and
+// a challenge made before the limits tightened is not granted past them.
+func TestLimitsNoBundleCarriesRefuseEveryUnlock(t *testing.T) {
+	p := params()
+	p.MaxMinutes = 15
+	for _, l := range []Limits{{}, {MaxMinutes: 0, PerHour: 3}, {MaxMinutes: 30, PerHour: 0}, {MaxMinutes: -5, PerHour: 3}, {MaxMinutes: 30, PerHour: 61}} {
+		q := p.Tighten(&l)
+		if q.Check() == nil {
+			t.Fatalf("limits %+v were taken: %+v", l, q)
+		}
+		if w := q.withDefaults(); w.MaxMinutes > 15 {
+			t.Fatalf("limits %+v loosened the node's own 15 minutes to %d", l, w.MaxMinutes)
+		}
+	}
+}
+
+func TestAChallengeFromBeforeTighterLimitsIsNotGrantedPastThem(t *testing.T) {
+	st, c := &State{}, fakeClock()
+	p := params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 30)
+	if _, err := Unlock(st, c, p.Tighten(&Limits{MaxMinutes: 10, PerHour: 5}), EntryAdmin, ch.Nonce, code, 0); err == nil ||
+		!strings.Contains(err.Error(), "tightened") {
+		t.Fatalf("a 30 minute challenge was granted under a 10 minute limit: %v", err)
+	}
+	if len(st.Grants) != 0 || len(st.Reported) != 0 {
+		t.Fatalf("a refused unlock left a grant: %+v", st.Grants)
 	}
 }
