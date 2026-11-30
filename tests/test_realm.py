@@ -181,7 +181,7 @@ class VendorBroker:
     ("https://idp.vendor.example", {**GOOD_IDP, "issuer": "https://other.example"}, "names issuer"),
 ])
 def test_a_vendor_provider_is_https_end_to_end_whatever_kc_url_says(realm, monkeypatch, issuer, meta, why):
-    """KC_URL points the setup at the broker; it never loosens what a vendor's provider must be (red team 2026-11-30)."""
+    """KC_URL points the setup at the broker; it never loosens what a vendor's provider must be (adversarial review 2026-11-30)."""
     monkeypatch.setenv("KC_URL", "http://127.0.0.1:18080")
     monkeypatch.delenv("RELIKEY_LAB_PLAIN_IDP", raising=False)
     b = VendorBroker()
