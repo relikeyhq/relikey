@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -27,26 +26,36 @@ import (
 
 var rootName = regexp.MustCompile(`^([1-9][0-9]{0,18})\.root\.json$`)
 
+// maxEntries bounds the spool's directory listing: a fetcher that fills it with names cannot exhaust memory here.
+const maxEntries = 4096
+
 // ReadSpool reads one refresh from dir: the roots above trustedVersion, in order and without gaps, and the other
-// three roles' files, each within l.
+// three roles' files, each within l. The directory is opened once and every file is read through that handle
+// (os.Root): a spool the fetcher renames or replaces meanwhile is read whole from the directory that was opened, never
+// mixed with another refresh, and nothing outside it is reached.
 func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 	var s Set
 	if err := regularDir(dir); err != nil {
 		return s, err
 	}
-	entries, err := os.ReadDir(dir)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return s, fmt.Errorf("the spool: %w", err)
 	}
+	defer root.Close()
+	names, err := listNames(root)
+	if err != nil {
+		return s, err
+	}
 	var versions []int64
-	for _, e := range entries {
-		m := rootName.FindStringSubmatch(e.Name())
+	for _, name := range names {
+		m := rootName.FindStringSubmatch(name)
 		if m == nil {
 			continue
 		}
 		v, err := strconv.ParseInt(m[1], 10, 64)
 		if err != nil {
-			return s, fmt.Errorf("the spool: %s: %w", e.Name(), err)
+			return s, fmt.Errorf("the spool: %s: %w", name, err)
 		}
 		if v > trustedVersion {
 			versions = append(versions, v)
@@ -60,22 +69,46 @@ func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 		if v != trustedVersion+int64(i)+1 {
 			return s, fmt.Errorf("the spool: root %d is missing before root %d", trustedVersion+int64(i)+1, v)
 		}
-		b, err := readCapped(filepath.Join(dir, strconv.FormatInt(v, 10)+".root.json"), l.RootBytes)
+		b, err := readCapped(root, strconv.FormatInt(v, 10)+".root.json", l.RootBytes)
 		if err != nil {
 			return s, err
 		}
 		s.Roots = append(s.Roots, b)
 	}
-	if s.Timestamp, err = readCapped(filepath.Join(dir, "timestamp.json"), l.TimestampBytes); err != nil {
+	if s.Timestamp, err = readCapped(root, "timestamp.json", l.TimestampBytes); err != nil {
 		return s, err
 	}
-	if s.Snapshot, err = readCapped(filepath.Join(dir, "snapshot.json"), l.SnapshotBytes); err != nil {
+	if s.Snapshot, err = readCapped(root, "snapshot.json", l.SnapshotBytes); err != nil {
 		return s, err
 	}
-	if s.Targets, err = readCapped(filepath.Join(dir, "targets.json"), l.TargetsBytes); err != nil {
+	if s.Targets, err = readCapped(root, "targets.json", l.TargetsBytes); err != nil {
 		return s, err
 	}
 	return s, nil
+}
+
+func listNames(root *os.Root) ([]string, error) {
+	d, err := root.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("the spool: %w", err)
+	}
+	defer d.Close()
+	var names []string
+	for {
+		batch, err := d.ReadDir(256)
+		for _, e := range batch {
+			names = append(names, e.Name())
+		}
+		if len(names) > maxEntries {
+			return nil, fmt.Errorf("the spool holds more than %d entries", maxEntries)
+		}
+		if errors.Is(err, io.EOF) || (err == nil && len(batch) == 0) {
+			return names, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the spool: %w", err)
+		}
+	}
 }
 
 func regularDir(dir string) error {
@@ -91,11 +124,11 @@ func regularDir(dir string) error {
 
 var errNotRegular = errors.New("not a regular file (a symbolic link or device is refused)")
 
-// readCapped reads a regular file of at most max bytes. The file opened must be the one examined, so a link swapped
-// in between is caught.
-func readCapped(path string, max int64) ([]byte, error) {
-	name := filepath.Base(path)
-	before, err := os.Lstat(path)
+// readCapped reads a regular file of at most max bytes from the spool. It is opened without blocking (a pipe swapped
+// in cannot hang the privileged unit), and the file opened must be the one examined, so anything swapped in between
+// is caught.
+func readCapped(root *os.Root, name string, max int64) ([]byte, error) {
+	before, err := root.Lstat(name)
 	if err != nil {
 		return nil, fmt.Errorf("the spool: %w", err)
 	}
@@ -105,7 +138,7 @@ func readCapped(path string, max int64) ([]byte, error) {
 	if before.Size() > max {
 		return nil, fmt.Errorf("the spool: %s: %d bytes, more than the %d allowed", name, before.Size(), max)
 	}
-	f, err := os.Open(path)
+	f, err := root.OpenFile(name, os.O_RDONLY|openNonblock, 0)
 	if err != nil {
 		return nil, fmt.Errorf("the spool: %w", err)
 	}
