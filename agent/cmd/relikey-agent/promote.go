@@ -130,6 +130,14 @@ func promotionNow(stateDir string, wall time.Time) (time.Time, error) {
 // node: without this, "mode": "enforce" alone made a spare apply leases beside the active node, with no activation
 // in its report and no incident at the desk. Decision 0028's Option A (two whole edges, both enforcing) lifts this
 // rule by its own profile when it is built; it is the cold spare's, not every two-node edge's.
+// hardensInShadow says whether this node, in shadow mode, keeps its own bastion hardened: a cold spare does (it pins
+// the site key; decision loop D1, 2026-11-30); any other node in shadow mode changes nothing, so a trial beside an
+// operator's bastion never turns off what its people use. A copied agent.json carries the pin with it: the agent
+// says at start that it hardens, and the guide warns against copying the pin into a canary.
+func hardensInShadow(c *Config) bool {
+	return c.Mode != agent.Enforce && c.Pins.SiteKey != ""
+}
+
 func coldSpareMayEnforce(c *Config) error {
 	if c.Mode != agent.Enforce || c.Pins.SiteKey == "" {
 		return nil

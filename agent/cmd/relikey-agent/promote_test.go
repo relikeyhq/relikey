@@ -222,3 +222,28 @@ func TestASpareEnforcesOnlyOncePromoted(t *testing.T) {
 		t.Fatalf("a node that pins no site key was refused: %v", err)
 	}
 }
+
+// Only a spare (a node that pins the site key) hardens its bastion in shadow mode; in enforce mode the flag is moot,
+// and a node in shadow mode without the pin (a trial) changes nothing (decision loop D1, review 2026-11-30).
+func TestOnlyASpareHardensInShadowMode(t *testing.T) {
+	v := siteSet(t)
+	cfg, _, _ := promoteRig(t, 23, v.SiteKey, v.statement(t, "a promotion signed by the site key and the node it names"))
+	c, err := loadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mode != agent.Shadow || c.Pins.SiteKey == "" {
+		t.Fatalf("the rig is not a spare in shadow mode: mode %v, site key %q", c.Mode, c.Pins.SiteKey)
+	}
+	if !hardensInShadow(c) {
+		t.Fatal("a spare in shadow mode does not harden its bastion")
+	}
+	c.Pins.SiteKey = ""
+	if hardensInShadow(c) {
+		t.Fatal("a node in shadow mode without the site key would harden its bastion")
+	}
+	c.Pins.SiteKey, c.Mode = v.SiteKey, agent.Enforce
+	if hardensInShadow(c) {
+		t.Fatal("the shadow flag is set in enforce mode")
+	}
+}

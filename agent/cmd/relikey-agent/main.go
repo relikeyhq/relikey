@@ -431,9 +431,14 @@ func run(args []string, once bool) error {
 				"container runtime), or use shadow mode", off)
 		}
 	}
+	if hardensInShadow(c) {
+		log.Info("this node pins the site key: in shadow mode it keeps its own bastion hardened (no self-service " +
+			"credentials, no password SSH, API tokens of at most an hour) and applies no lease; on a trial beside an " +
+			"existing bastion, remove pins.site_key")
+	}
 	a := &agent.Agent{
 		Pins:     kcedge.Pins{Edge: c.Edge, BundleKey: c.Pins.BundleKey, OfficerKey: c.Pins.OfficerKey, ReleaseKey: c.Pins.ReleaseKey},
-		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, HardenInShadow: c.Pins.SiteKey != "", Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, HardenInShadow: hardensInShadow(c), Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
 		ActivationFile: filepath.Join(c.StateDir, agent.ActivationName),
 		// The composition root is the one place that names products: the clerk speaks the edge protocol (KeyClerk is the
 		// reference clerk), the bastion is the Warpgate adapter (bastion.kind checked above).
