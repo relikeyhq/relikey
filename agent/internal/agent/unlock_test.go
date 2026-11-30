@@ -148,7 +148,7 @@ func TestTheReportCarriesTheNodesUnlockGrants(t *testing.T) {
 	}
 }
 
-// Red team 2026-11-30: one grant the desk cannot take (granted while this node's clock ran ahead) must not hold every
+// adversarial review 2026-11-30: one grant the desk cannot take (granted while this node's clock ran ahead) must not hold every
 // report back: the report goes without the grants, and they stay to be reported later.
 func TestAGrantTheDeskRefusesDoesNotHoldTheReportBack(t *testing.T) {
 	line := skLine(t)

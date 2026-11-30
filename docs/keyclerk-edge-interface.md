@@ -95,4 +95,4 @@ about ending records must use 0.19.0 or later.
 - 2026-10-23: pinned to v0.21.2; the agent's vectors regenerate from it (`agent/internal/kcedge/testdata/regen.py`).
 - 2026-10-23: v0.19.0 slice D mapped (C-07, C-08, lifecycle).
 - 2026-10-23: v0.17.0 interface first recorded here; replaced by a pointer to KeyClerk's own document for v0.18.0 (wire
-  format v2 after KeyClerk's red team and gap review).
+  format v2 after KeyClerk's Adversarial review and gap review).

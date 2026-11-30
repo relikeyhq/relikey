@@ -624,7 +624,7 @@ func TestTheUnlockGrantIsKeyClerksShape(t *testing.T) {
 	}
 }
 
-// Red team 2026-11-30: limits no bundle may carry never loosen (0 is "the default" and "no cap" to the settings), and
+// adversarial review 2026-11-30: limits no bundle may carry never loosen (0 is "the default" and "no cap" to the settings), and
 // a challenge made before the limits tightened is not granted past them.
 func TestLimitsNoBundleCarriesRefuseEveryUnlock(t *testing.T) {
 	p := params()

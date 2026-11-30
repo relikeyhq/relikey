@@ -500,7 +500,7 @@ func (a *Agent) handlePull(ctx context.Context, got keyclerk.Pulled, err error) 
 	}
 	a.Log.Info("bundle verified", "serial", serial, "issued", issued, "live_leases", len(applied.Leases))
 	// Only a verified, stored bundle can count as a change: a refused or replayed one never earns an immediate
-	// re-poll (second red team of 0025: a desk alternating bad answers would otherwise drive a tight loop).
+	// re-poll (second Adversarial review of 0025: a desk alternating bad answers would otherwise drive a tight loop).
 	if d, derr := kcedge.ContentDigest(*got.Bundle, a.Pins); derr == nil {
 		changed, a.digest = d != a.digest, d
 	}
@@ -1043,7 +1043,7 @@ func (a *Agent) reportToFleet(ctx context.Context) {
 	if a.Fleet == nil {
 		return
 	}
-	// The interval is measured on the monotonic clock; the sequence only guards against replay (red team of
+	// The interval is measured on the monotonic clock; the sequence only guards against replay (adversarial review of
 	// 2026-10-25: gating on the clock-based sequence stalled reports for as long as the clock was set back).
 	if !a.fleetLast.IsZero() && time.Since(a.fleetLast) < a.Pull {
 		return
