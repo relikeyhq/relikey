@@ -437,8 +437,10 @@ def front_key(engine: str) -> str:
         r = subprocess.run([engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/front.key"],
                            capture_output=True, text=True)
         if r.returncode != 0 or "PRIVATE KEY" not in r.stdout:
-            sys.exit(f"{SECRETS / 'front.key'}: not readable by this user, nor through {engine} ({r.stderr.strip()[:200]}); "
-                     f"run site-keys with --engine set to the engine this edge runs on")
+            why = r.stderr.strip()[:300] or "no key in its output"
+            sys.exit(f"{SECRETS / 'front.key'}: not readable by this user, nor through {engine}: {why}. Run site-keys "
+                     f"with --engine set to the engine this edge runs on; on a host enforcing SELinux the engine may be "
+                     f"refused the mount: run it as the user who owns the file instead")
         return r.stdout
 
 

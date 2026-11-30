@@ -4,6 +4,8 @@
 Their refusals say why and what completes the task, and stop before anything is started."""
 import ast
 import importlib.util
+import os
+import stat
 import sys
 import types
 from pathlib import Path
@@ -234,10 +236,15 @@ def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine
     assert mod.site_keys_main(["--out", str(out), "--engine", "docker"]) == 0
     assert calls and calls[0][:3] == ["docker", "run", "--rm"] and calls[0][-2:] == ["cat", "/s/front.key"]
     assert (out / "site.key").read_text(encoding="utf-8").startswith(head)
-    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="", stderr="no"))
+    if os.name == "posix":                          # the set stays as secret as the key it copies
+        assert stat.S_IMODE(out.stat().st_mode) == 0o700
+        assert {stat.S_IMODE((out / f).stat().st_mode) for f in mod.SITE_FILES} == {0o600}
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="",
+                                                                                      stderr="permission denied"))
     with pytest.raises(SystemExit) as refused:
         mod.site_keys_main(["--out", str(tmp_path / "site2"), "--engine", "docker"])
-    assert "--engine" in str(refused.value.code)
+    msg = str(refused.value.code)
+    assert "permission denied" in msg and "--engine" in msg and "SELinux" in msg   # the engine's own reason first
     assert not (tmp_path / "site2").exists()        # read before the directory is made: nothing to clear
 
 
