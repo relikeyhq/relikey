@@ -28,7 +28,7 @@ Each refusal happens before anything is written, unless it says otherwise.
 | `.../deploy/secrets holds an edge's files (agent.json)` or `holds the core's files (core.env)` | The core and an edge were about to share one `deploy/secrets/`, where both write `front.crt` and `front.key`. Install each from its own checkout of the release; the edge's gets only `warpgate-<edge>.secret` and, with a local CA, `front-ca.crt`. |
 | `give both --cert and --key, or neither for a local CA` | Pass the certificate and its key together, or neither. |
 | `--keyclerk-ref is for a lab only` / `KEYCLERK_IMAGE is set in the environment: unset it` | Only a lab builds another KeyClerk. Unset `KEYCLERK_IMAGE` and drop `--keyclerk-ref`. |
-| `KeyClerk v0.31.0: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
+| `KeyClerk v0.31.2: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
 | `KeyClerk ... resolves to ..., not the pinned ...; refusing` | A moved tag is never built. `git fetch --tags --force` from KeyClerk's own repository; if it still differs, report it to the maintainers. |
 | `... given more than once: the root holder, the security officer, the edge officer and each --person are different people` | Nobody approves their own powers. Give each role a person with their own e-mail. |
 | `a privileged entitlement needs a separate admin account per person in its group` | The installer does not create admin accounts yet. Seed the entitlement as `elevated`, or add the admin accounts by hand after install. |
