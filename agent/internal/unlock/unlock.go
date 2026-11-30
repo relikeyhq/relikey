@@ -38,6 +38,7 @@ type Params struct {
 	WrongPerHour      int               // per entry; default 5, at most 10
 	Lockout           time.Duration     // default 30 min, at least 10
 	ChallengesPerHour int               // per node; default 10, at most 10
+	GrantsPerHour     int               // per node; 0 = no cap but the challenges'; the bundle's unlock_limits.per_hour sets it
 	RequirePIN        bool
 	Secret            func() ([]byte, error) // the kc-unlock-v2 secret (kcedge.UnlockSecret)
 	// Judge asks the officer's ceiling about one grant (kind unlock); nil refuses every grant (decision 0030 point 1).
@@ -91,6 +92,8 @@ func (p Params) Check() error {
 		return fmt.Errorf("unlock.lockout_minutes: at least 10")
 	case p.ChallengesPerHour < 1 || p.ChallengesPerHour > 10:
 		return fmt.Errorf("unlock.challenges_per_hour: 1 to 10")
+	case p.GrantsPerHour < 0 || p.GrantsPerHour > 60:
+		return fmt.Errorf("unlock limits: at most 60 unlocks an hour")
 	}
 	return nil
 }
@@ -162,9 +165,10 @@ type Event struct {
 type State struct {
 	Pending []Challenge       `json:"pending"`
 	Grants  []Grant           `json:"grants"`
-	Made    []Mark            `json:"made"`    // challenges made, for the hourly cap
-	Wrong   map[string][]Mark `json:"wrong"`   // entry -> wrong codes
-	Lockout map[string]Mark   `json:"lockout"` // entry -> when the lock-out began
+	Made    []Mark            `json:"made"`              // challenges made, for the hourly cap
+	Granted []Mark            `json:"granted,omitempty"` // grants made, for the policy's unlocks an hour
+	Wrong   map[string][]Mark `json:"wrong"`             // entry -> wrong codes
+	Lockout map[string]Mark   `json:"lockout"`           // entry -> when the lock-out began
 	Events  []Event           `json:"events"`
 	// Ceiling is the officer's sealed ceiling of the last verified bundle as the tick saw it (canonical JSON), so the
 	// commands judge a challenge as the tick judges a grant.
@@ -172,6 +176,46 @@ type State struct {
 	// LeaseRoles are, per person and target, the roles of the person's low-class leases in that same bundle: what the
 	// ceiling's unlock rules judge by role (edge protocol 1.7).
 	LeaseRoles map[string]map[string][]string `json:"lease_roles,omitempty"`
+	// Limits are that same bundle's unlock_limits (edge protocol 1.7), nil when it carries none: they only tighten
+	// this node's own limits (Tighten).
+	Limits *Limits `json:"limits,omitempty"`
+}
+
+// Limits are the policy's phoned-unlock limits as the bundle carries them: the longest grant and unlocks an hour.
+type Limits struct {
+	MaxMinutes int `json:"max_minutes"`
+	PerHour    int `json:"per_hour"`
+}
+
+// Tighten applies the policy's limits to a node's own: the longest grant is the shorter of the two, and the policy's
+// unlocks an hour cap the grants. Challenges keep the node's own cap, so a cancelled or mistyped challenge never uses
+// up an unlock. Nil changes nothing.
+func (p Params) Tighten(l *Limits) Params {
+	if l == nil {
+		return p
+	}
+	own := p.withDefaults()
+	p.MaxMinutes = min(own.MaxMinutes, l.MaxMinutes)
+	p.GrantsPerHour = l.PerHour
+	return p
+}
+
+// grantsCapped says why no grant may be made now, or "" when one may.
+func (st *State) grantsCapped(c clock.Clock, p Params) string {
+	if p.GrantsPerHour == 0 {
+		return ""
+	}
+	n := 0
+	for _, m := range st.Granted {
+		if since(c, m) < time.Hour {
+			n++
+		}
+	}
+	if n >= p.GrantsPerHour {
+		return fmt.Sprintf("%d phoned unlocks in the last hour on this node, the most the policy allows (unlock_limits): "+
+			"wait, or ask the desk's administrator about edge.rego's unlock_per_hour", n)
+	}
+	return ""
 }
 
 var anchor = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}:[^|\x00-\x1f\x7f]{1,200}$`)
@@ -212,6 +256,9 @@ func NewChallenge(st *State, c clock.Clock, p Params, rnd io.Reader, entry, pers
 	}
 	if recent >= p.ChallengesPerHour {
 		return nil, fmt.Errorf("%d challenges in the last hour on this node, the most it allows: wait, or cancel one", recent)
+	}
+	if why := st.grantsCapped(c, p); why != "" {
+		return nil, errors.New(why)
 	}
 	nonce, err := newNonce(rnd, st)
 	if err != nil {
@@ -278,6 +325,9 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 	if err := p.judge(ch.Person, ch.Target, p.Targets[ch.Target], minutes); err != nil {
 		return nil, err
 	}
+	if why := st.grantsCapped(c, p); why != "" {
+		return nil, errors.New(why)
+	}
 	secret, err := p.Secret()
 	if err != nil {
 		return nil, fmt.Errorf("the node's unlock key: %w", err)
@@ -312,6 +362,7 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 		Receipt: receipt,
 		From:    now(c), GrantedAt: c.Now()}
 	st.Grants = append(st.Grants, g)
+	st.Granted = append(st.Granted, g.From)
 	st.event(c, p, Event{Kind: "granted", Entry: entry, Person: g.Person, Target: g.Target, Fingerprint: g.Fingerprint,
 		Nonce: nonce, Minutes: minutes, Receipt: g.Receipt})
 	return &g, nil
@@ -394,6 +445,7 @@ func (st *State) prune(c clock.Clock, p Params) {
 		return true
 	})
 	st.Made = slices.DeleteFunc(st.Made, func(m Mark) bool { return since(c, m) >= time.Hour })
+	st.Granted = slices.DeleteFunc(st.Granted, func(m Mark) bool { return since(c, m) >= time.Hour })
 	for e, ms := range st.Wrong {
 		st.Wrong[e] = slices.DeleteFunc(ms, func(m Mark) bool { return since(c, m) >= time.Hour })
 	}

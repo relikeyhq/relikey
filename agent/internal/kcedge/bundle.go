@@ -428,6 +428,24 @@ func UnlockRoles(s Sealed, pins Pins) (map[string]map[string][]string, error) {
 	return out, nil
 }
 
+// BundleUnlockLimits returns a stored, verified bundle's unlock_limits (edge protocol 1.7), nil when it carries none:
+// the policy's longest phoned unlock and its unlocks an hour, which only tighten a node's own limits.
+func BundleUnlockLimits(s Sealed, pins Pins) (*UnlockLimits, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	v, present := o.obj["unlock_limits"]
+	if !present {
+		return nil, nil
+	}
+	l, ok := unlockLimitsOf(v)
+	if !ok {
+		return nil, fmt.Errorf("the stored bundle's %s", unlockLimitsError(o.obj))
+	}
+	return l, nil
+}
+
 func (o *opened) ceiling(pins Pins, floor int64) (Object, []string) {
 	c := o.obj["ceiling"]
 	if c == nil {

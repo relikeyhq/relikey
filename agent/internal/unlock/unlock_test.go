@@ -499,3 +499,59 @@ func TestTheRealCeilingJudgesUnlocksByItsUnlockRules(t *testing.T) {
 		t.Fatal("a broken stored ceiling allowed an unlock")
 	}
 }
+
+func TestThePolicysLimitsOnlyTighten(t *testing.T) {
+	p := params()
+	if q := p.Tighten(nil); q.MaxMinutes != p.MaxMinutes || q.GrantsPerHour != 0 || q.ChallengesPerHour != p.ChallengesPerHour {
+		t.Fatalf("no limits changed the settings: %+v", q)
+	}
+	q := p.Tighten(&Limits{MaxMinutes: 30, PerHour: 2}) // own: the defaults, 60 minutes and 10 challenges
+	if q.MaxMinutes != 30 || q.GrantsPerHour != 2 || q.ChallengesPerHour != p.ChallengesPerHour || q.Check() != nil {
+		t.Fatalf("the policy's tighter limits were not taken: %+v", q)
+	}
+	p.MaxMinutes, p.ChallengesPerHour = 20, 3
+	q = p.Tighten(&Limits{MaxMinutes: 1440, PerHour: 60})
+	if q.MaxMinutes != 20 || q.ChallengesPerHour != 3 || q.GrantsPerHour != 60 || q.Check() != nil {
+		t.Fatalf("the policy loosened the node's own limits: %+v", q)
+	}
+	st, c := &State{}, fakeClock()
+	k := newSKEd25519(t)
+	if _, err := NewChallenge(st, c, p.Tighten(&Limits{MaxMinutes: 10, PerHour: 5}), rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 15, k.line); err == nil ||
+		!strings.Contains(err.Error(), "1 to 10") {
+		t.Fatalf("a challenge past the policy's longest unlock was taken: %v", err)
+	}
+}
+
+func TestThePolicyCapsUnlocksAnHour(t *testing.T) {
+	st, c := &State{}, fakeClock()
+	p := params().Tighten(&Limits{MaxMinutes: 60, PerHour: 2})
+	for _, who := range []string{"op:ann", "op:bob"} {
+		ch, code := proven(t, st, c, p, EntryAdmin, who, 5)
+		if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Advance(10 * time.Minute) // both grants ended; the hour has not
+	Prune(st, c, p)
+	k := newSKEd25519(t)
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:cat", "plc-ssh", 5, k.line); err == nil ||
+		!strings.Contains(err.Error(), "unlock_limits") {
+		t.Fatalf("a third unlock within the hour was started: %v", err)
+	}
+	// The code is checked against the cap too, before it is compared: a capped code never counts as a wrong one.
+	q := p
+	q.GrantsPerHour = 0
+	ch, code := proven(t, st, c, q, EntryAdmin, "op:cat", 5)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err == nil || !strings.Contains(err.Error(), "unlock_limits") {
+		t.Fatalf("a code past the hour's cap granted: %v", err)
+	}
+	if st.countWrong(c, EntryAdmin) != 0 {
+		t.Fatal("a capped code counted as a wrong one")
+	}
+	c.Advance(50 * time.Minute) // the hour since the first grant has passed
+	Prune(st, c, p)
+	ch, code = proven(t, st, c, p, EntryAdmin, "op:cat", 5)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+		t.Fatalf("after the hour an unlock is still refused: %v", err)
+	}
+}

@@ -20,13 +20,16 @@ func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
 	usable := rec.Bundle != nil && !rec.Ended
 	var out []kcedge.VisitLease
 	err := unlock.Update(a.UnlockDir, func(st *unlock.State) error {
-		st.Ceiling, st.LeaseRoles = "", nil
+		st.Ceiling, st.LeaseRoles, st.Limits = "", nil, nil
 		if usable {
 			if doc, err := kcedge.Ceiling(*rec.Bundle, a.Pins); err == nil && doc != nil {
 				st.Ceiling = string(kcedge.Encode(doc))
 			}
 			if roles, err := kcedge.UnlockRoles(*rec.Bundle, a.Pins); err == nil {
 				st.LeaseRoles = roles
+			}
+			if l, err := kcedge.BundleUnlockLimits(*rec.Bundle, a.Pins); err == nil && l != nil {
+				st.Limits = &unlock.Limits{MaxMinutes: int(l.MaxMinutes), PerHour: int(l.PerHour)}
 			}
 		}
 		p, err := a.UnlockSetup(st)
