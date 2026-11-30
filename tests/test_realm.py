@@ -180,8 +180,10 @@ class VendorBroker:
     ("https://idp.vendor.example", {**GOOD_IDP, "authorization_endpoint": None}, "authorization_endpoint"),
     ("https://idp.vendor.example", {**GOOD_IDP, "issuer": "https://other.example"}, "names issuer"),
     ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": "http://idp.vendor.example/logout"},
-     "end_session_endpoint is not an https"),
-    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": 7}, "end_session_endpoint is not an https"),
+     "end_session_endpoint is not a plain"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": 7}, "end_session_endpoint is not a plain"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": "https://idp.vendor.example/logout?next=x"},
+     "end_session_endpoint is not a plain"),
 ])
 def test_a_vendor_provider_is_https_end_to_end_whatever_kc_url_says(realm, monkeypatch, issuer, meta, why):
     """KC_URL points the setup at the broker; it never loosens what a vendor's provider must be (adversarial review 2026-11-30)."""
@@ -231,3 +233,26 @@ def test_sign_out_reaches_the_vendor_or_the_vendor_asks_again(realm, monkeypatch
     cfg = b.writes[-1][2]["config"]
     assert cfg["logoutUrl"] == "" and cfg["prompt"] == "login"
     assert "prompt=login" in capsys.readouterr().out
+
+
+def test_a_rerun_replaces_the_providers_whole_configuration(realm, monkeypatch):
+    """Nothing an earlier setup or a hand edit left in the provider survives a re-run (adversarial review 2026-11-30)."""
+    class Existing(VendorBroker):
+        def __call__(self, method, url, body=None, form=None, ok=(200, 201, 204), auth=True):
+            if method == "POST" and url.endswith("/identity-provider/instances"):
+                self.writes.append((method, url, body))
+                return 409, None
+            if method == "GET" and url.endswith("/identity-provider/instances/acme"):
+                return 200, {"alias": "acme", "internalId": "id-1", "authenticateByDefault": True,
+                             "config": {"disableNonce": "true", "allowedClockSkew": "3600"}}
+            return super().__call__(method, url, body, form, ok, auth)
+    b = Existing()
+    monkeypatch.delenv("RELIKEY_LAB_PLAIN_IDP", raising=False)
+    monkeypatch.setattr(realm, "req", b)
+    monkeypatch.setattr(realm, "VENDOR_DENY", "relikey-vendor-deny", raising=False)
+    monkeypatch.setattr(realm, "VENDOR_PASSKEY", "relikey-vendor-passkey", raising=False)
+    monkeypatch.setattr(realm, "discovery", lambda i: GOOD_IDP)
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    put = [w for w in b.writes if w[0] == "PUT"][-1][2]
+    assert put["internalId"] == "id-1" and put["authenticateByDefault"] is False
+    assert "disableNonce" not in put["config"] and "allowedClockSkew" not in put["config"]
