@@ -5,6 +5,7 @@ Their refusals say why and what completes the task, and stop before anything is 
 import ast
 import importlib.util
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -205,6 +206,39 @@ def test_site_keys_out_makes_the_set_from_an_installed_node(tmp_path, monkeypatc
     with pytest.raises(SystemExit) as refused:   # never into an existing directory: no older set mixed in
         mod.site_keys_main(["--out", str(out)])
     assert "exists" in str(refused.value.code) and "new directory" in str(refused.value.code)
+
+
+def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine(tmp_path, monkeypatch):
+    """A rootful engine (docker) writes front.key as the container's root, 0600 (spare walk, 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("unreadable\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self.name == "front.key":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    calls = []
+
+    head = "-----BEGIN " + "PRIVATE KEY-----"      # in two parts: a stand-in, not a key, for scanners too
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout=head + "\nnot a key\n", stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    out = tmp_path / "site"
+    assert mod.site_keys_main(["--out", str(out), "--engine", "docker"]) == 0
+    assert calls and calls[0][:3] == ["docker", "run", "--rm"] and calls[0][-2:] == ["cat", "/s/front.key"]
+    assert (out / "site.key").read_text(encoding="utf-8").startswith(head)
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="", stderr="no"))
+    with pytest.raises(SystemExit) as refused:
+        mod.site_keys_main(["--out", str(tmp_path / "site2"), "--engine", "docker"])
+    assert "--engine" in str(refused.value.code)
+    assert not (tmp_path / "site2").exists()        # read before the directory is made: nothing to clear
 
 
 @pytest.mark.parametrize("args,why,nxt", [

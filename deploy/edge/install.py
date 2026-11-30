@@ -427,6 +427,21 @@ def apply_site_keys(engine: str, d: Path) -> None:
     write("front.key", (d / "site.key").read_text(encoding="utf-8"), owner=None)
 
 
+def front_key(engine: str) -> str:
+    """The front's key. A rootful engine (docker) writes it as the front container's root, 0600, so the installing user
+    cannot read it directly: it is then read through the engine, as apply_site_keys writes Warpgate's volume (spare
+    walk, 2026-11-30)."""
+    try:
+        return (SECRETS / "front.key").read_text(encoding="utf-8")
+    except PermissionError:
+        r = subprocess.run([engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/front.key"],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or "PRIVATE KEY" not in r.stdout:
+            sys.exit(f"{SECRETS / 'front.key'}: not readable by this user, nor through {engine} ({r.stderr.strip()[:200]}); "
+                     f"run site-keys with --engine set to the engine this edge runs on")
+        return r.stdout
+
+
 def site_keys_main(argv: list[str]) -> int:
     """What people's clients see of an edge (its SSH host key and the front's certificate), the same on its nodes, so
     a cold spare that takes over (decision 0028) shows no new host key and no new certificate."""
@@ -443,10 +458,11 @@ def site_keys_main(argv: list[str]) -> int:
             sys.exit(f"--out {d}: exists; give a new directory, so no older set is mixed in")
         if not ((SECRETS / "front.crt").is_file() and (SECRETS / "front.key").is_file()):
             sys.exit(f"{SECRETS}: no front certificate and key; run this on an installed node (the active one)")
+        # everything is read before the directory exists, so a refusal leaves nothing to clear before the next try
+        crt, key = (SECRETS / "front.crt").read_text(encoding="utf-8"), front_key(o.engine)
         d.mkdir(mode=0o700, parents=True)
         pem, fp = site_host_key()
-        for name, text in (("host-ed25519", pem), ("site.crt", (SECRETS / "front.crt").read_text(encoding="utf-8")),
-                           ("site.key", (SECRETS / "front.key").read_text(encoding="utf-8"))):
+        for name, text in (("host-ed25519", pem), ("site.crt", crt), ("site.key", key)):
             fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
