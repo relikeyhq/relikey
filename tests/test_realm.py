@@ -179,6 +179,9 @@ class VendorBroker:
     ("https://idp.vendor.example", {**GOOD_IDP, "token_endpoint": "http://idp.vendor.example/token"}, "token_endpoint"),
     ("https://idp.vendor.example", {**GOOD_IDP, "authorization_endpoint": None}, "authorization_endpoint"),
     ("https://idp.vendor.example", {**GOOD_IDP, "issuer": "https://other.example"}, "names issuer"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": "http://idp.vendor.example/logout"},
+     "end_session_endpoint is not an https"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": 7}, "end_session_endpoint is not an https"),
 ])
 def test_a_vendor_provider_is_https_end_to_end_whatever_kc_url_says(realm, monkeypatch, issuer, meta, why):
     """KC_URL points the setup at the broker; it never loosens what a vendor's provider must be (adversarial review 2026-11-30)."""
@@ -207,3 +210,24 @@ def test_a_good_vendor_provider_is_added_and_a_lab_says_plain_http_out_loud(real
     monkeypatch.setenv("RELIKEY_LAB_PLAIN_IDP", "1")
     realm.vendor_idp("acme", "http://idp.vendor.example", "relikey", "Acme", "s3cret")
     assert len(b.writes) == 2
+
+
+def test_sign_out_reaches_the_vendor_or_the_vendor_asks_again(realm, monkeypatch, capsys):
+    """KeyClerk #22: signing out of ReliKey must not leave the vendor's session for the next person at that browser."""
+    monkeypatch.delenv("RELIKEY_LAB_PLAIN_IDP", raising=False)
+    b = VendorBroker()
+    monkeypatch.setattr(realm, "req", b)
+    monkeypatch.setattr(realm, "VENDOR_DENY", "relikey-vendor-deny", raising=False)
+    monkeypatch.setattr(realm, "VENDOR_PASSKEY", "relikey-vendor-passkey", raising=False)
+    monkeypatch.setattr(realm, "discovery", lambda i: {**GOOD_IDP, "end_session_endpoint": "https://idp.vendor.example/logout"})
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    cfg = b.writes[-1][2]["config"]
+    assert cfg["logoutUrl"] == "https://idp.vendor.example/logout" and cfg["prompt"] == ""
+    assert cfg["sendIdTokenOnLogout"] == "true"
+    assert f"/realms/{realm.REALM}/broker/acme/endpoint/logout_response" in capsys.readouterr().out
+
+    monkeypatch.setattr(realm, "discovery", lambda i: GOOD_IDP)   # no end_session_endpoint (some providers have none)
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    cfg = b.writes[-1][2]["config"]
+    assert cfg["logoutUrl"] == "" and cfg["prompt"] == "login"
+    assert "prompt=login" in capsys.readouterr().out
