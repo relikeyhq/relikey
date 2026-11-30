@@ -206,7 +206,9 @@ agent's side is built and tested against KeyClerk's reference; the takeover on a
 
        python deploy/edge/install.py config set mode=shadow pins.site_key=<the site key's public half, 64 hex>
 
-   It pulls and verifies the edge's bundles and keeps its floors, and changes nothing in its Warpgate. A
+   It pulls and verifies the edge's bundles and keeps its floors, and applies no lease to its Warpgate; it does keep
+   its Warpgate hardened (no self-service credentials, no password SSH, API tokens of at most an hour), which only
+   takes powers away. A
    spare kept switched off instead grants nothing at takeover until it reaches the desk once, so on a site that can be
    cut off, keep it warm.
 

@@ -64,7 +64,7 @@ for linux amd64, arm64, armv7). How it is written and built: `docs/go-engineerin
 
 ## The bastion's settings
 Each tick the agent reads the bastion settings ReliKey depends on and, in enforce mode, restores them (shadow mode
-only reports): no self-service credentials (a person could add a password, key or token the broker never sees, or
+only reports, except on a spare, which pins the site key: it restores them too, and still applies no lease): no self-service credentials (a person could add a password, key or token the broker never sees, or
 make their account unreadable to the agent), no password SSH, API tokens of at most an hour. A bastion adapter
 offers this through the optional `bastion.Hardener`; without it the settings are unchecked. An account the agent
 cannot read is still closed and deleted once no lease is live; with a live lease nothing is changed blind.
@@ -333,6 +333,9 @@ why.
 A new agent version goes to one edge first, next to the version that enforces:
 1. Run the new version with `"mode": "shadow"`, its own state directory and its own enrolment key (enrolled at the
    desk as a shadow, so its reports do not mix with the enforcing agent's; Adversarial review AG-20).
+   Leave `pins.site_key` out of a canary's agent.json (a copy of a spare's or a promoted node's carries it): a node
+   that pins the site key is a spare, and a spare in shadow mode keeps its bastion hardened, which on a shared
+   Warpgate changes settings the enforcing agent owns. The agent says at start when it will harden.
 2. It verifies the same bundles and computes its plan against the Warpgate the old version keeps in step. Agreement
    means its plan is empty; `nonempty_streak` in its status.json counts ticks with a plan left over.
 3. Gate: `relikey-agent status -file <shadow>/status.json -max-streak 2` exits 0 for the whole soak window (24 hours on

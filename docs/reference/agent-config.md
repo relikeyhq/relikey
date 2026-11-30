@@ -7,7 +7,7 @@ The edge agent's configuration (`relikey-agent run -config /etc/relikey/agent.js
 | key | type | description |
 |---|---|---|
 | `edge` | string | Required. The edge's id as KeyClerk enrolled it; bundles for another edge are refused. |
-| `mode` | string | enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary). |
+| `mode` | string | enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary); a spare (with pins.site_key) in shadow mode also keeps its bastion hardened. |
 | `state_dir` | string | Required. Where the verified bundle, floors and status files live; must be the agent's own, persistent directory. |
 | `lab` | boolean | Allows a volatile or shared state directory and a non-loopback bastion: tests and the soak only, never a site. |
 | `enrolment_key_file` | string | Required. The edge's enrolment key (relikey-agent keygen), mode 0600, owned by the agent's user. |

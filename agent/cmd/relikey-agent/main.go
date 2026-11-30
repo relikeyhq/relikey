@@ -60,7 +60,8 @@ var version = "dev"
 type Config struct {
 	// Required. The edge's id as KeyClerk enrolled it; bundles for another edge are refused.
 	Edge string `json:"edge"`
-	// enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary).
+	// enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary); a spare
+	// (with pins.site_key) in shadow mode also keeps its bastion hardened.
 	Mode agent.Mode `json:"mode"`
 	// Required. Where the verified bundle, floors and status files live; must be the agent's own, persistent directory.
 	StateDir string `json:"state_dir"`
@@ -430,9 +431,14 @@ func run(args []string, once bool) error {
 				"container runtime), or use shadow mode", off)
 		}
 	}
+	if hardensInShadow(c) {
+		log.Info("this node pins the site key: in shadow mode it keeps its own bastion hardened (no self-service " +
+			"credentials, no password SSH, API tokens of at most an hour) and applies no lease; on a trial beside an " +
+			"existing bastion, remove pins.site_key")
+	}
 	a := &agent.Agent{
 		Pins:     kcedge.Pins{Edge: c.Edge, BundleKey: c.Pins.BundleKey, OfficerKey: c.Pins.OfficerKey, ReleaseKey: c.Pins.ReleaseKey},
-		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, HardenInShadow: hardensInShadow(c), Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
 		ActivationFile: filepath.Join(c.StateDir, agent.ActivationName),
 		// The composition root is the one place that names products: the clerk speaks the edge protocol (KeyClerk is the
 		// reference clerk), the bastion is the Warpgate adapter (bastion.kind checked above).

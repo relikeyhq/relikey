@@ -60,6 +60,10 @@ type Agent struct {
 	// 7.3); read at each report, so a promotion is reported without a restart. Empty or absent: no activation.
 	ActivationFile string
 	Mode           Mode
+	// HardenInShadow makes a node in shadow mode restore the bastion settings ReliKey depends on (no self-service
+	// credentials, no password SSH, API tokens capped at an hour) while still applying no lease: a cold spare's own
+	// bastion (decision 0028), never an operator's existing bastion under a trial in shadow mode.
+	HardenInShadow bool
 	Version        string
 	// Release is the bare version the fleet report carries ("v0.27.0", "dev-26734a855cd6"); Version is the display
 	// string with the program, commit and Go (full-stack run 5: the display string failed the report's format).
@@ -689,8 +693,9 @@ func (a *Agent) observeTick(ctx context.Context, desired apply.Desired) (*apply.
 	}
 }
 
-// harden checks the bastion settings ReliKey depends on and, in enforce mode, restores them; either way the drift
-// report says what was found (stack attack 2026-10-25, E1 and E4).
+// harden checks the bastion settings ReliKey depends on and, in enforce mode or on a spare in shadow mode
+// (HardenInShadow), restores them; either way the drift report says what was found (stack attack 2026-10-25, E1 and
+// E4). Hardening only takes powers away, so a spare doing it beside the active node grants nothing.
 func (a *Agent) harden(ctx context.Context, o *apply.Observed) {
 	h, ok := a.Bastion.(bastion.Hardener)
 	if !ok {
@@ -704,7 +709,7 @@ func (a *Agent) harden(ctx context.Context, o *apply.Observed) {
 	weak := cur.Weaknesses()
 	switch {
 	case len(weak) == 0:
-	case a.Mode != Enforce:
+	case a.Mode != Enforce && !a.HardenInShadow:
 		o.Notes = append(o.Notes, "the bastion allows "+strings.Join(weak, ", ")+": not changed in shadow mode")
 	default:
 		if err := h.Harden(ctx); err != nil {
