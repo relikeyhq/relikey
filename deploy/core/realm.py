@@ -21,6 +21,8 @@ loopback with the bootstrap admin. Standard library only, so it runs in the KeyC
 - with `vendor`, a vendor's own OpenID provider (decision 0018): a vendor's person signs in there, but only an identity
   already linked to a provisioned person by the provider's subject gets in (an unlinked one is denied, never matched by
   e-mail or created), nothing is imported from the provider, and the person's ReliKey passkey is still required after.
+  Signing out reaches the provider when its discovery document names an end_session_endpoint (the setup prints the
+  return address the vendor allows); a provider without one is asked for a fresh sign-in every time (prompt=login).
   `vendor-link` links one person to their subject at that provider.
 
     python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRAP_ADMIN_USERNAME/_PASSWORD)
@@ -521,20 +523,51 @@ def vendor_flows() -> None:
             {**ra, "enabled": True, "defaultAction": True})    # every new person registers a passkey
 
 
+PLAIN_IDP = "RELIKEY_LAB_PLAIN_IDP"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):   # a redirect could leave https; the issuer serves its own discovery document
+        return None
+
+
+def discovery(issuer: str) -> dict:
+    """The provider's discovery document, from the issuer itself: no redirect is followed, at most 1 MiB is read."""
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(issuer + "/.well-known/openid-configuration", timeout=30) as r:
+            return json.loads(r.read(1 << 20))
+    except (urllib.error.URLError, ValueError) as e:
+        raise SystemExit(f"realm setup: the vendor's discovery document could not be read from {issuer}: {e}") from None
+
+
 def vendor_idp(alias: str, issuer: str, client: str, display: str, secret: str) -> None:
     """A vendor's OpenID provider. Endpoints come from its discovery document over https; tokens are checked against its
     published keys; PKCE; nothing is imported or stored from it."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", alias):
         raise SystemExit("realm setup: a vendor alias is lower-case letters, digits and dashes")
     issuer = issuer.rstrip("/")
-    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?", issuer) and not os.environ.get("KC_URL"):
+    lab = os.environ.get(PLAIN_IDP) == "1"   # said out loud for a lab's plain-http provider; never implied by KC_URL
+    scheme = "https?" if lab else "https"
+    if not re.fullmatch(scheme + r"://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?", issuer):
         raise SystemExit("realm setup: the vendor's issuer is an https URL")
     if not secret:
         raise SystemExit("realm setup: the vendor client's secret comes on stdin")
-    with urllib.request.urlopen(issuer + "/.well-known/openid-configuration", timeout=30) as r:
-        meta = json.loads(r.read())
-    if meta.get("issuer", "").rstrip("/") != issuer:
+    meta = discovery(issuer)
+    if not isinstance(meta, dict) or str(meta.get("issuer", "")).rstrip("/") != issuer:
         raise SystemExit(f"realm setup: the discovery document names issuer {meta.get('issuer')!r}, not {issuer!r}")
+    for member in ("authorization_endpoint", "token_endpoint", "jwks_uri"):   # the broker fetches keys and tokens there
+        u = urllib.parse.urlsplit(meta.get(member) if isinstance(meta.get(member), str) else "")
+        if u.scheme not in (("https", "http") if lab else ("https",)) or not u.hostname or u.username or u.password:
+            raise SystemExit(f"realm setup: the discovery document's {member} is not an https URL: a provider whose keys "
+                             f"or tokens travel in plain text is not added")
+    # Sign-out reaches the vendor (KeyClerk #22, seam K-broker-logout): without it, signing out of ReliKey leaves the
+    # vendor's session, and the next person at that browser who presses the vendor's button is signed in as the last.
+    # A provider with no end_session_endpoint is asked for a fresh sign-in every time instead.
+    end = meta.get("end_session_endpoint")
+    if end is not None:
+        u = urllib.parse.urlsplit(end if isinstance(end, str) else "")
+        if u.scheme not in (("https", "http") if lab else ("https",)) or not u.hostname or u.username or u.password:
+            raise SystemExit("realm setup: the discovery document's end_session_endpoint is not an https URL")
     have = {f["alias"] for f in req("GET", f"{R}/authentication/flows")[1]}
     if not {VENDOR_DENY, VENDOR_PASSKEY} <= have:   # made by the full setup (login flows need the bootstrap admin)
         raise SystemExit("realm setup: the vendor sign-in flows are missing: run `realm.py vendor-flows` as the bootstrap "
@@ -548,10 +581,20 @@ def vendor_idp(alias: str, issuer: str, client: str, display: str, secret: str) 
                       "clientAuthMethod": "client_secret_post", "pkceEnabled": "true", "pkceMethod": "S256",
                       "defaultScope": "openid", "syncMode": "IMPORT", "disableUserInfo": "true",
                       "backchannelSupported": "false", "acceptsPromptNoneForwardFromClient": "false"}}
+    if end is not None:
+        rep["config"].update(logoutUrl=end, sendIdTokenOnLogout="true", sendClientIdOnLogout="true", prompt="")
+    else:
+        rep["config"].update(logoutUrl="", prompt="login")
     if req("POST", f"{R}/identity-provider/instances", rep, ok=(201, 409))[0] == 409:
         have = req("GET", f"{R}/identity-provider/instances/{alias}")[1]
         req("PUT", f"{R}/identity-provider/instances/{alias}", {**have, **rep, "config": {**have["config"], **rep["config"]}})
     print(f"realm {REALM}: vendor provider {alias} ({meta['issuer']}); unlinked identities are denied")
+    if end is not None:
+        print(f"  sign-out ends the vendor's session too: the vendor allows this return address for client {client}:\n"
+              f"  {BROKER_URL}/realms/{REALM}/broker/{alias}/endpoint/logout_response")
+    else:
+        print("  the vendor publishes no sign-out endpoint: each sign-in through it asks for the vendor's credentials "
+              "again (prompt=login), so a shared browser never reuses the last person's session")
 
 
 def vendor_link(username: str, alias: str, subject: str) -> None:
