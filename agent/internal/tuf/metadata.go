@@ -112,7 +112,11 @@ func (k key) material() string {
 	if k.ed != nil {
 		return "ed25519:" + hex.EncodeToString(k.ed)
 	}
-	return "p256:" + k.ecdsa.X.Text(16) + ":" + k.ecdsa.Y.Text(16)
+	b, err := k.ecdsa.Bytes() // the uncompressed point: one encoding per key
+	if err != nil {
+		return "p256:invalid" // parseKey only admits valid P-256 points, so this is never reached
+	}
+	return "p256:" + hex.EncodeToString(b)
 }
 
 // parseKey reads a key {keytype, scheme, keyval: {public}}: ed25519 (public in hex) or ecdsa-sha2-nistp256 (public as
