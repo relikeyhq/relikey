@@ -229,8 +229,15 @@ approve one short access over the phone (contract C-08). The site admin runs the
   `relikey-managed: ... | person: <anchor>`, so an auditor sees the person in the bastion too.
 - Set up in agent.json `unlock` (the node's unlock key and the desk's pinned unlock key, see the configuration
   reference); `deploy/edge/targets.py` records the targets and their roles.
-- **Refused for now:** the officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
-  ceiling with edge protocol 1.7 (KeyClerk 0.30.0). Until then every challenge is refused, saying so.
+- **The officer decides:** the edge's sealed ceiling judges each unlock as its own kind (edge protocol 1.7): its
+  `unlock` rules name the persons, the roles (a role counts only through the person's low-class lease for that target
+  in the last verified bundle), the targets, the longest unlock and whether a basic edge may take one. A ceiling
+  without `unlock` refuses every challenge, saying so.
+- **The policy tightens, never loosens:** the bundle's `unlock_limits` (KeyClerk's edge.rego) make the longest grant
+  the shorter of the policy's and the node's, and cap the node's grants an hour. Challenges keep the node's own cap.
+- **The desk sees each grant:** the report's `unlocks` member carries every grant this node made from a code (never
+  the code), until the desk has it with its end; the desk matches it to the code it read and raises an incident for
+  one it did not.
 
 ## Metrics
 With each status write (when the status changes, else at the heartbeat) the agent writes `metrics.prom` (Prometheus
