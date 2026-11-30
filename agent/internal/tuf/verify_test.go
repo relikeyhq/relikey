@@ -385,3 +385,30 @@ func mustParse(t *testing.T, b []byte) map[string]any {
 	}
 	return v.(map[string]any)
 }
+
+// Red team 2026-11-30: a threshold counts keys, not keyids, and a rotation is judged by the key, not by its keyid.
+func TestOneKeyUnderTwoKeyidsIsOneSigner(t *testing.T) {
+	r := newRepo(t)
+	root := r.rootFile()
+	old := r.root
+	k := edSigner(t)
+	alias := signer{id: strings.Repeat("ab", 32), obj: k.obj, sign: k.sign}
+	r.root, r.rootVersion, r.rootThreshold = []signer{k, alias}, 2, 2
+	by := append(append([]signer{}, old...), k, alias)
+	mustFail(t, verifyErr(root, State{}, r.set(r.rootFile(by...))), "by its own keys")
+}
+
+func TestAnotherKeyUnderTheSameKeyidIsARotation(t *testing.T) {
+	r := newRepo(t)
+	root := r.rootFile()
+	prior := State{Timestamp: 40, Snapshot: 40, Targets: 1, SnapshotMeta: map[string]int64{"targets.json": 1}}
+	n := edSigner(t)
+	r.ts, r.rootVersion = []signer{{id: r.ts[0].id, obj: n.obj, sign: n.sign}}, 2
+	v, err := Verify(root, prior, r.set(r.rootFile()), now)
+	if err != nil {
+		t.Fatalf("a timestamp key replaced under its old keyid could not recover: %v", err)
+	}
+	if v.State.Timestamp != 1 || len(v.RootRotatedKeys) != 1 || v.RootRotatedKeys[0] != RoleTimestamp {
+		t.Fatalf("state %+v, rotated %v", v.State, v.RootRotatedKeys)
+	}
+}

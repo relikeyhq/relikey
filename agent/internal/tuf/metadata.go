@@ -106,6 +106,15 @@ func (k key) verify(payload []byte, sigHex string) bool {
 	return ecdsa.VerifyASN1(k.ecdsa, d[:], sig)
 }
 
+// material names the public key itself, whatever keyid a root files it under: the verifier does not require a keyid to
+// be the key's hash (signers differ on how it is made), so thresholds and rotations are judged by the key.
+func (k key) material() string {
+	if k.ed != nil {
+		return "ed25519:" + hex.EncodeToString(k.ed)
+	}
+	return "p256:" + k.ecdsa.X.Text(16) + ":" + k.ecdsa.Y.Text(16)
+}
+
 // parseKey reads a key {keytype, scheme, keyval: {public}}: ed25519 (public in hex) or ecdsa-sha2-nistp256 (public as
 // a PEM SubjectPublicKeyInfo, signatures in ASN.1 DER over SHA-256), the schemes PIV tokens and securesystemslib use.
 // Any other key is unusable: it never counts toward a threshold.
@@ -201,17 +210,21 @@ func contains(l []string, s string) bool {
 	return false
 }
 
-// signedBy checks that e carries valid signatures from at least the role's threshold of distinct keys this root
-// names for it; signatures by other keys, unknown keys or unusable keys do not count.
+// signedBy checks that e carries valid signatures from at least the role's threshold of distinct keys (distinct as
+// keys, not as keyids) this root names for it; signatures by other keys, unknown keys or unusable keys do not count.
 func (r *root) signedBy(e *envelope, name string) error {
 	ro := r.roles[name]
-	valid := map[string]bool{}
+	valid := map[string]bool{} // by the key itself: one key filed under two keyids is one signer
 	for _, s := range e.sigs {
-		if valid[s.keyid] || !contains(ro.keyids, s.keyid) {
+		if !contains(ro.keyids, s.keyid) {
 			continue
 		}
-		if k, ok := r.keys[s.keyid]; ok && k.verify(e.payload, s.sig) {
-			valid[s.keyid] = true
+		k, ok := r.keys[s.keyid]
+		if !ok || valid[k.material()] {
+			continue
+		}
+		if k.verify(e.payload, s.sig) {
+			valid[k.material()] = true
 		}
 	}
 	if int64(len(valid)) < ro.threshold {
@@ -228,6 +241,12 @@ func sameKeys(a, b *root, name string) bool {
 	}
 	for _, id := range ra.keyids {
 		if !contains(rb.keyids, id) {
+			return false
+		}
+		// the same keyid over another key is another key: a root may file any key under any keyid
+		ka, oka := a.keys[id]
+		kb, okb := b.keys[id]
+		if oka != okb || (oka && ka.material() != kb.material()) {
 			return false
 		}
 	}
