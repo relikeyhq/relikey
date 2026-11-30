@@ -212,7 +212,7 @@ def test_a_link_without_tls_is_never_named_https():
 
 def test_a_link_without_tls_is_loopback_in_the_flows_too():
     """kex none is "loopback only" by crypto.yaml's own words: the flow must say so, where the loopback checks are made
-    (red team 2026-11-30)."""
+    (adversarial review 2026-11-30)."""
     flows = cm.load("flows.yaml")["flows"]
     ids = {f["id"] for f in flows}
     scopes = {f["id"]: f.get("scope") for f in flows}
