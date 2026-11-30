@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,6 +141,32 @@ func TestTheReportCarriesTheNodesUnlockGrants(t *testing.T) {
 	if err := unlock.Update(dir, func(st *unlock.State) error {
 		if len(st.Reported) != 1 {
 			t.Errorf("a running grant left the state once reported: %+v", st.Reported)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Red team 2026-11-30: one grant the desk cannot take (granted while this node's clock ran ahead) must not hold every
+// report back: the report goes without the grants, and they stay to be reported later.
+func TestAGrantTheDeskRefusesDoesNotHoldTheReportBack(t *testing.T) {
+	line := skLine(t)
+	var dir string
+	r := newRigTuned(t, func(a *Agent) {
+		seedUnlock(t, a, line, func(string, string, string, int) error { return nil })
+		dir = a.UnlockDir
+	})
+	carries := func() (sent, unlocks bool) {
+		b := r.kc.LastReport()
+		return b != nil, strings.Contains(string(b), `"unlocks"`)
+	}
+	r.eventually("a report with the grant", func() bool { _, u := carries(); return u })
+	r.kc.SetRefuseUnlocks(true)
+	r.eventually("a report without the refused grants", func() bool { s, u := carries(); return s && !u })
+	if err := unlock.Update(dir, func(st *unlock.State) error {
+		if len(st.Reported) != 1 {
+			t.Errorf("a grant the desk refused left the state: %+v", st.Reported)
 		}
 		return nil
 	}); err != nil {

@@ -93,7 +93,7 @@ func (p Params) Check() error {
 	case p.ChallengesPerHour < 1 || p.ChallengesPerHour > 10:
 		return fmt.Errorf("unlock.challenges_per_hour: 1 to 10")
 	case p.GrantsPerHour < 0 || p.GrantsPerHour > 60:
-		return fmt.Errorf("unlock limits: at most 60 unlocks an hour")
+		return fmt.Errorf("unlock limits: 1 to 1440 minutes and 1 to 60 unlocks an hour, as a verified bundle carries them")
 	}
 	return nil
 }
@@ -234,6 +234,12 @@ func (p Params) Tighten(l *Limits) Params {
 	if l == nil {
 		return p
 	}
+	if l.MaxMinutes < 1 || l.PerHour < 1 {
+		// Limits no verified bundle carries (a damaged state file): min() would turn them into this node's defaults and
+		// no cap at all. Check refuses the settings instead, so nothing is granted until a bundle is verified again.
+		p.GrantsPerHour = -1
+		return p
+	}
 	own := p.withDefaults()
 	p.MaxMinutes = min(own.MaxMinutes, l.MaxMinutes)
 	p.GrantsPerHour = l.PerHour
@@ -361,6 +367,10 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 	}
 	if minutes < 1 || minutes > ch.Minutes {
 		return nil, fmt.Errorf("minutes: 1 to %d, what the challenge asked for", ch.Minutes)
+	}
+	if minutes > p.MaxMinutes { // the limits may have tightened since the challenge was made
+		return nil, fmt.Errorf("minutes: 1 to %d on this edge now: the limits tightened since the challenge was made; "+
+			"start a new one", p.MaxMinutes)
 	}
 	if err := p.judge(ch.Person, ch.Target, p.Targets[ch.Target], minutes); err != nil {
 		return nil, err

@@ -623,3 +623,32 @@ func TestTheUnlockGrantIsKeyClerksShape(t *testing.T) {
 		t.Fatalf("fields %v (ended_at %v), want %v", keys, m["ended_at"], want)
 	}
 }
+
+// Red team 2026-11-30: limits no bundle may carry never loosen (0 is "the default" and "no cap" to the settings), and
+// a challenge made before the limits tightened is not granted past them.
+func TestLimitsNoBundleCarriesRefuseEveryUnlock(t *testing.T) {
+	p := params()
+	p.MaxMinutes = 15
+	for _, l := range []Limits{{}, {MaxMinutes: 0, PerHour: 3}, {MaxMinutes: 30, PerHour: 0}, {MaxMinutes: -5, PerHour: 3}, {MaxMinutes: 30, PerHour: 61}} {
+		q := p.Tighten(&l)
+		if q.Check() == nil {
+			t.Fatalf("limits %+v were taken: %+v", l, q)
+		}
+		if w := q.withDefaults(); w.MaxMinutes > 15 {
+			t.Fatalf("limits %+v loosened the node's own 15 minutes to %d", l, w.MaxMinutes)
+		}
+	}
+}
+
+func TestAChallengeFromBeforeTighterLimitsIsNotGrantedPastThem(t *testing.T) {
+	st, c := &State{}, fakeClock()
+	p := params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 30)
+	if _, err := Unlock(st, c, p.Tighten(&Limits{MaxMinutes: 10, PerHour: 5}), EntryAdmin, ch.Nonce, code, 0); err == nil ||
+		!strings.Contains(err.Error(), "tightened") {
+		t.Fatalf("a 30 minute challenge was granted under a 10 minute limit: %v", err)
+	}
+	if len(st.Grants) != 0 || len(st.Reported) != 0 {
+		t.Fatalf("a refused unlock left a grant: %+v", st.Grants)
+	}
+}

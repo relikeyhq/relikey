@@ -25,11 +25,19 @@ func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
 			if doc, err := kcedge.Ceiling(*rec.Bundle, a.Pins); err == nil && doc != nil {
 				st.Ceiling = string(kcedge.Encode(doc))
 			}
-			if roles, err := kcedge.UnlockRoles(*rec.Bundle, a.Pins); err == nil {
+			roles, rerr := kcedge.UnlockRoles(*rec.Bundle, a.Pins)
+			l, lerr := kcedge.BundleUnlockLimits(*rec.Bundle, a.Pins)
+			if rerr != nil || lerr != nil {
+				// What bounds an unlock could not be read from the bundle: without a ceiling nothing is judged, so
+				// nothing is granted or applied, instead of an unlock under no policy limits.
+				a.Log.Warn("phoned unlock: the bundle's unlock rules cannot be read; no unlock is granted or applied",
+					"roles", rerr, "limits", lerr)
+				st.Ceiling = ""
+			} else {
 				st.LeaseRoles = roles
-			}
-			if l, err := kcedge.BundleUnlockLimits(*rec.Bundle, a.Pins); err == nil && l != nil {
-				st.Limits = &unlock.Limits{MaxMinutes: int(l.MaxMinutes), PerHour: int(l.PerHour)}
+				if l != nil {
+					st.Limits = &unlock.Limits{MaxMinutes: int(l.MaxMinutes), PerHour: int(l.PerHour)}
+				}
 			}
 		}
 		p, err := a.UnlockSetup(st)

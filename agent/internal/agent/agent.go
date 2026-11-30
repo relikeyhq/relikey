@@ -979,9 +979,22 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 	defer cancel()
 	removals := rec.Removals[:min(len(rec.Removals), kcedge.MaxRemovals)]
 	unlocks := a.unlockReport()
-	err := a.Clerk.SendReport(rctx, keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
+	rep := keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
 		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(), Unlocks: unlocks,
-		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}})
+		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}}
+	err := a.Clerk.SendReport(rctx, rep)
+	// The desk refuses a whole report for one grant it cannot take (a granted_at ahead of its clock, when this node's
+	// wall clock ran fast). The grants stay in the state for the next report; the rest of the report (the applied
+	// serial, removals, the activation) must not wait behind them.
+	var refused *keyclerk.StatusError
+	if len(unlocks) > 0 && errors.As(err, &refused) && (refused.Status == 400 || refused.Status == 422) {
+		a.Log.Error("the desk refused a report carrying phoned-unlock grants; it is sent without them, and they are "+
+			"reported again later", "err", err, "grants", len(unlocks),
+			"next", "check this node's clock against the desk's: a grant made while the clock ran ahead is refused "+
+				"until the desk's clock passes it")
+		rep.Unlocks, unlocks = nil, nil
+		err = a.Clerk.SendReport(rctx, rep)
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			a.Log.Warn("report not delivered; sent again after the next pull", "err", err)
