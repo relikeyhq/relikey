@@ -59,9 +59,9 @@ Done:
 
 Released 2026-11-07 after six walks of a fresh installation (rc.1 to rc.6), the last three as people.
 
-## Next: [0.4.0](https://github.com/relikeyhq/relikey/milestone/4)
+## Done in [0.4.0](https://github.com/relikeyhq/relikey/milestone/4)
 The core on Keycloak 26.8.2 and KeyClerk 0.29.1, edge protocols 1.5 and 1.6, a second edge node, and the edge's half of
-phoned unlock. Built, in review or merged:
+phoned unlock:
 - The broker on Keycloak 26.8.2 (build 3): the admin API's audience scope on KeyClerk's clients, no offline tokens,
   `realm.py upgrade` for an installed core ([#201](https://github.com/relikeyhq/relikey/pull/201))
 - The core on KeyClerk 0.29.0, then 0.29.1: the identity-map pin, the bundle and unlock keys in the signer
@@ -77,10 +77,10 @@ phoned unlock. Built, in review or merged:
 The spare's side is built and tested; its takeover is walked in 0.5.0, once KeyClerk 0.30.0's desk can enrol a second
 node and the site key.
 
-KeyClerk 0.29.1 is pinned ([#221](https://github.com/relikeyhq/relikey/pull/221)). Open: one walk of a fresh installation
-on the release candidate.
+Released 2026-11-30 on KeyClerk 0.29.1 ([#221](https://github.com/relikeyhq/relikey/pull/221)), after a walk of a fresh
+installation on rc.1.
 
-## Then: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
+## Next: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
 Break-glass first, then what a first pilot asks for: safe updates, a named person behind a shared legacy account, the
 evidence log, and working offline and on small hardware.
 1. The break-glass credential, for when no unlock approver can be reached (contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207)),
