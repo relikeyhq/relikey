@@ -834,6 +834,27 @@ func TestTheAgentRestoresTheBastionHardening(t *testing.T) {
 	r.eventually("self-service turned off again", func() bool { return !r.wg.GetParameters().AllowOwnCredentialManagement })
 }
 
+// A cold spare in shadow mode hardens its own bastion and still applies no lease (decision loop D1, 2026-11-30); a
+// node in shadow mode that is not a spare (a trial beside an operator's bastion) changes nothing, as above.
+func TestASpareInShadowModeHardensItsBastionAndGrantsNothing(t *testing.T) {
+	r := newRigOff(t, Shadow, func(a *Agent) { a.HardenInShadow = true })
+	r.start()
+	t.Cleanup(r.halt)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("the stock parameters reset", func() bool {
+		p := r.wg.GetParameters()
+		return !p.AllowOwnCredentialManagement && !p.SSHClientAuthPassword && p.MaxAPITokenDurationSeconds != nil &&
+			*p.MaxAPITokenDurationSeconds == bastion.APITokenMax
+	})
+	r.eventually("a few ticks with the lease live", func() bool { return r.status().Ticks >= 3 })
+	if _, ok := r.roles("ann")["plc-operator"]; ok {
+		t.Fatal("a spare in shadow mode applied a lease")
+	}
+	if r.status().Executed != 0 {
+		t.Fatalf("a spare in shadow mode executed %d plan actions", r.status().Executed)
+	}
+}
+
 // A password, one-time-password seed or certificate on a managed account is out of policy whatever its history (made
 // before the agent ran, by an administrator, by the person while self-service was on): the next tick in enforce mode
 // removes it and says so; shadow mode only reports it; the lease's SSO credential and an unmanaged account stay.
