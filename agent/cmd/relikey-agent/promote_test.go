@@ -188,3 +188,37 @@ func TestPromoteRefusesAnExpiredStatement(t *testing.T) {
 		}
 	})
 }
+
+// Red team 2026-11-30 (decision 0028): a spare set to enforce without a recorded promotion does not start; with the
+// promotion recorded it does, and a node that pins no site key is not a spare.
+func TestASpareEnforcesOnlyOncePromoted(t *testing.T) {
+	v := siteSet(t)
+	good := v.statement(t, "a promotion signed by the site key and the node it names")
+	cfg, _, stmt := promoteRig(t, 22, v.SiteKey, good)
+	c, err := loadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spareMayEnforce(c); err != nil {
+		t.Fatalf("a spare in shadow mode was refused: %v", err)
+	}
+	c.Mode = agent.Enforce
+	if err := spareMayEnforce(c); err == nil || !strings.Contains(err.Error(), "promote -statement") {
+		t.Fatalf("a spare set to enforce without a promotion started: %v", err)
+	}
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	if err := spareMayEnforce(c); err != nil {
+		t.Fatalf("a promoted spare was refused: %v", err)
+	}
+	plain, _, _ := promoteRig(t, 22, "", good)
+	p, err := loadConfig(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Mode = agent.Enforce
+	if err := spareMayEnforce(p); err != nil {
+		t.Fatalf("a node that pins no site key was refused: %v", err)
+	}
+}

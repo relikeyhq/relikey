@@ -409,6 +409,9 @@ func run(args []string, once bool) error {
 	}
 	defer store.Close()
 	clk := clock.System{}
+	if err := spareMayEnforce(c); err != nil {
+		return err
+	}
 	if c.Mode == agent.Enforce && !c.Lab && clk.BootID() == "" {
 		// Without a boot id the agent cannot tell a reboot from a wall clock set back, so an
 		// expired lease could come back (AG-3).
