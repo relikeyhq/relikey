@@ -3,6 +3,7 @@
 package fakes
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -91,10 +92,11 @@ func iso(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 // KeyClerk is a fake desk for one edge.
 type KeyClerk struct {
-	mu        sync.Mutex
-	Edge      string
-	Enrolment ed25519.PublicKey
-	BundleKey ed25519.PrivateKey
+	mu            sync.Mutex
+	refuseUnlocks bool // refuse every report that carries unlocks (SetRefuseUnlocks)
+	Edge          string
+	Enrolment     ed25519.PublicKey
+	BundleKey     ed25519.PrivateKey
 	// Protocol13: leases carry email null and the address is fetched (edge protocol 1.3); EmailFetches counts them.
 	Protocol13   bool
 	EmailFetches int
@@ -398,6 +400,10 @@ func (k *KeyClerk) Handler() http.Handler {
 		writeJSON(rw, 404, map[string]string{"error": "no live lease"})
 	}))
 	mux.HandleFunc("POST /api/v1/edge/report", guard(func(rw http.ResponseWriter, r *http.Request, body []byte) {
+		if k.refuseUnlocks && bytes.Contains(body, []byte(`"unlocks"`)) {
+			writeJSON(rw, 400, map[string]string{"error": "unlocks[].granted_at is in the future"})
+			return
+		}
 		if len(k.Reports) >= 100 {
 			k.Reports = k.Reports[1:]
 		}
@@ -405,6 +411,14 @@ func (k *KeyClerk) Handler() http.Handler {
 		writeJSON(rw, 200, map[string]bool{"ok": true})
 	}))
 	return mux
+}
+
+// SetRefuseUnlocks makes the desk refuse (400) every report that carries unlocks, as KeyClerk does for a grant whose
+// granted_at is ahead of its clock.
+func (k *KeyClerk) SetRefuseUnlocks(on bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.refuseUnlocks = on
 }
 
 // SetNoTime makes the desk answer GET /edge/time 404 (a desk before edge protocol 1.5), or serve it again.

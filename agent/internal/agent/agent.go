@@ -500,7 +500,7 @@ func (a *Agent) handlePull(ctx context.Context, got keyclerk.Pulled, err error) 
 	}
 	a.Log.Info("bundle verified", "serial", serial, "issued", issued, "live_leases", len(applied.Leases))
 	// Only a verified, stored bundle can count as a change: a refused or replayed one never earns an immediate
-	// re-poll (second red team of 0025: a desk alternating bad answers would otherwise drive a tight loop).
+	// re-poll (second Adversarial review of 0025: a desk alternating bad answers would otherwise drive a tight loop).
 	if d, derr := kcedge.ContentDigest(*got.Bundle, a.Pins); derr == nil {
 		changed, a.digest = d != a.digest, d
 	}
@@ -978,9 +978,23 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	removals := rec.Removals[:min(len(rec.Removals), kcedge.MaxRemovals)]
-	err := a.Clerk.SendReport(rctx, keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
-		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(),
-		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}})
+	unlocks := a.unlockReport()
+	rep := keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
+		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(), Unlocks: unlocks,
+		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}}
+	err := a.Clerk.SendReport(rctx, rep)
+	// The desk refuses a whole report for one grant it cannot take (a granted_at ahead of its clock, when this node's
+	// wall clock ran fast). The grants stay in the state for the next report; the rest of the report (the applied
+	// serial, removals, the activation) must not wait behind them.
+	var refused *keyclerk.StatusError
+	if len(unlocks) > 0 && errors.As(err, &refused) && (refused.Status == 400 || refused.Status == 422) {
+		a.Log.Error("the desk refused a report carrying phoned-unlock grants; it is sent without them, and they are "+
+			"reported again later", "err", err, "grants", len(unlocks),
+			"next", "check this node's clock against the desk's: a grant made while the clock ran ahead is refused "+
+				"until the desk's clock passes it")
+		rep.Unlocks, unlocks = nil, nil
+		err = a.Clerk.SendReport(rctx, rep)
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			a.Log.Warn("report not delivered; sent again after the next pull", "err", err)
@@ -988,6 +1002,7 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 		return
 	}
 	a.sendEndedEarly(rctx, rec.EndedEarly)
+	a.unlocksDelivered(unlocks)
 	if len(removals) > 0 { // delivered: drop them, unless the record moved on meanwhile (sent again then; the desk keeps the first)
 		cur := a.Store.Get()
 		if len(cur.Removals) >= len(removals) && slices.Equal(cur.Removals[:len(removals)], removals) {
@@ -1028,7 +1043,7 @@ func (a *Agent) reportToFleet(ctx context.Context) {
 	if a.Fleet == nil {
 		return
 	}
-	// The interval is measured on the monotonic clock; the sequence only guards against replay (red team of
+	// The interval is measured on the monotonic clock; the sequence only guards against replay (adversarial review of
 	// 2026-10-25: gating on the clock-based sequence stalled reports for as long as the clock was set back).
 	if !a.fleetLast.IsZero() && time.Since(a.fleetLast) < a.Pull {
 		return

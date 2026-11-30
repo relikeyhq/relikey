@@ -230,8 +230,15 @@ approve one short access over the phone (contract C-08). The site admin runs the
   `relikey-managed: ... | person: <anchor>`, so an auditor sees the person in the bastion too.
 - Set up in agent.json `unlock` (the node's unlock key and the desk's pinned unlock key, see the configuration
   reference); `deploy/edge/targets.py` records the targets and their roles.
-- **Refused for now:** the officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
-  ceiling with edge protocol 1.7 (KeyClerk 0.30.0). Until then every challenge is refused, saying so.
+- **The officer decides:** the edge's sealed ceiling judges each unlock as its own kind (edge protocol 1.7): its
+  `unlock` rules name the persons, the roles (a role counts only through the person's low-class lease for that target
+  in the last verified bundle), the targets, the longest unlock and whether a basic edge may take one. A ceiling
+  without `unlock` refuses every challenge, saying so.
+- **The policy tightens, never loosens:** the bundle's `unlock_limits` (KeyClerk's edge.rego) make the longest grant
+  the shorter of the policy's and the node's, and cap the node's grants an hour. Challenges keep the node's own cap.
+- **The desk sees each grant:** the report's `unlocks` member carries every grant this node made from a code (never
+  the code), until the desk has it with its end; the desk matches it to the code it read and raises an incident for
+  one it did not.
 
 ## Metrics
 With each status write (when the status changes, else at the heartbeat) the agent writes `metrics.prom` (Prometheus
@@ -325,7 +332,7 @@ why.
 ## Canary: shadow mode and the gate
 A new agent version goes to one edge first, next to the version that enforces:
 1. Run the new version with `"mode": "shadow"`, its own state directory and its own enrolment key (enrolled at the
-   desk as a shadow, so its reports do not mix with the enforcing agent's; red team AG-20).
+   desk as a shadow, so its reports do not mix with the enforcing agent's; Adversarial review AG-20).
 2. It verifies the same bundles and computes its plan against the Warpgate the old version keeps in step. Agreement
    means its plan is empty; `nonempty_streak` in its status.json counts ticks with a plan left over.
 3. Gate: `relikey-agent status -file <shadow>/status.json -max-streak 2` exits 0 for the whole soak window (24 hours on
@@ -354,7 +361,7 @@ A new agent version goes to one edge first, next to the version that enforces:
 | the edge pod (`deploy/edge`, the lab harness (kept with the maintainer)) | install, compose up, the containerised agent applies, status page, gate healthy |
 | staticcheck, govulncheck, vet on four targets | clean |
 | soak (`cmd/relikey-soak`, below) | safety, liveness and no leaks under churn and faults over time |
-| red team (`a review record kept with the maintainer`) | 22 findings; status below |
+| Adversarial review (`a review record kept with the maintainer`) | 22 findings; status below |
 
 ## Soak
 `relikey-soak -agent ./relikey-agent -minutes N -out DIR` runs the real binary against the fakes with 20 users,
@@ -376,8 +383,8 @@ Results (a Linux amd64 lab host, 2026-10-23):
 A one-minute local smoke run first found a real bug (a session left open after its user was deleted), fixed before
 run 1 (2f5b718).
 
-## Red team status
-The agent's red team (2026-10-23, findings AG-1 to AG-22) is answered: each fix carries a test and is listed in the
+## Adversarial review status
+The agent's Adversarial review (2026-10-23, findings AG-1 to AG-22) is answered: each fix carries a test and is listed in the
 CHANGELOG; AG-11 (a lease's role reaches only the targets the lease names) is enforced since 2026-10-25, fail closed.
 Two items are engineering rather than security: AG-14 (write state only when it changes, to spare flash) is done
 since 2026-10-27, and AG-20 (shadow and enforcing agents use separate enrolment keys, the procedure above).
@@ -396,4 +403,4 @@ KeyClerk 0.22.0 sends the verified e-mail on each lease (KC-10) and a stable `fr
 - 2026-10-25: monitoring events (decision 0025 point 1): CloudEvents with OCSF 1.6.0 data for the agent's changes, findings, refusals and an ended edge; 59 mutants. A test-only second emitter (`internal/testemit`, decision 0017).
 - 2026-10-25: governed roles (finding 8): an unmanaged account holding one is reported, never changed; sources the edge's targets file and KeyClerk's signed `governed_roles` (decision 0025, vectors from KeyClerk main f6b6648); 118 conformance cases, 57 mutants.
 - 2026-10-24: ported to KeyClerk 0.23.0 (107 conformance cases, 50 mutants, fuzzing 9.2M executions clean); enrolment CLI (statement, cosign, unlock-keygen, unlock-code); metrics.prom. Not yet: the e2e desk and soak on 0.23.0 (lab box).
-- 2026-10-23: first version of the agent (slice 1 core), its tests, red team and soak; KeyClerk 0.22.0.
+- 2026-10-23: first version of the agent (slice 1 core), its tests, Adversarial review and soak; KeyClerk 0.22.0.

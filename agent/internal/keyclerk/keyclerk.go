@@ -218,6 +218,9 @@ type Report struct {
 	// Activation says how this node became the active one (edge protocol 1.5 section 7.3); left out when it was not
 	// made active by an election or by hand.
 	Activation *Activation `json:"activation,omitempty"`
+	// Unlocks are this node's grants from phoned unlock codes (edge protocol 1.7), at most kcedge.MaxUnlockGrants; left
+	// out when there are none.
+	Unlocks []kcedge.UnlockGrant `json:"unlocks,omitempty"`
 }
 
 // Activation is the report's activation member: {by, at, statement?}. by is witness, local_witness or break_glass;

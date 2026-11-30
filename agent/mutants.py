@@ -402,7 +402,7 @@ MUTANTS = [
      "\trec.Floors, rec.Bundle = applied.State, got.Bundle\n\tif err := a.Store.Save(rec); err != nil {\n\t\ta.Log.Error(\"cannot store the bundle's reductions\"",
      "\t_ = applied\n\tif err := error(nil); err != nil {\n\t\ta.Log.Error(\"cannot store the bundle's reductions\""),
     ("the ceiling key set is not checked", K / "bundle.go",
-     "\tif !sameKeys(c, ceilingKeys) {\n\t\treturn []string{\"a ceiling has exactly \"", "\tif false {\n\t\treturn []string{\"a ceiling has exactly \""),
+     "\tif !sameKeys(base, ceilingKeys) {\n\t\treturn []string{\"a ceiling has exactly \"", "\tif false {\n\t\treturn []string{\"a ceiling has exactly \""),
     ("the ceiling signature is not checked", K / "bundle.go",
      "c, _, err := UnsealValue(sealed, officerHex, CeilingFormat)", "c, _, err := Object(nil), []byte(nil), error(nil); if o, ok := sealed.(Object); ok { if b, e := rawBytes(o[\"bytes\"].(string)); e == nil { c, _ = parseSigned(b) } }"),
     # KeyClerk 0.23.0 (amendment 0014d, AG-18, modules by hash)
