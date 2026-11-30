@@ -62,12 +62,9 @@ func Refresh(c Config) (*Result, error) {
 			return nil, err
 		}
 	}
-	trusted, err := os.ReadFile(filepath.Join(meta, "root.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		trusted, err = os.ReadFile(c.RootFile)
-	}
+	trusted, err := startRoot(filepath.Join(meta, "root.json"), c.RootFile)
 	if err != nil {
-		return nil, fmt.Errorf("the trusted root: %w", err)
+		return nil, err
 	}
 
 	cfg, err := config.New(c.MetadataURL, trusted)
@@ -127,6 +124,41 @@ func Refresh(c Config) (*Result, error) {
 	return res, nil
 }
 
+// startRoot is the root a refresh starts from: of the cached root and the installed one, the higher version that
+// parses. A truncated or tampered cache never blocks the fetcher for good, and a reinstall that ships a newer root
+// takes effect. Either one is only where go-tuf starts its chain; the privileged unit verifies from its own root.
+func startRoot(cached, installed string) ([]byte, error) {
+	var best []byte
+	bestV := int64(-1)
+	var errs []error
+	for _, p := range []string{cached, installed} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) || p == installed {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		var m struct {
+			Signed struct {
+				Type    string `json:"_type"`
+				Version int64  `json:"version"`
+			} `json:"signed"`
+		}
+		if json.Unmarshal(b, &m) != nil || m.Signed.Type != "root" || m.Signed.Version < 1 {
+			errs = append(errs, fmt.Errorf("%s is not a root", p))
+			continue
+		}
+		if m.Signed.Version > bestV {
+			best, bestV = b, m.Signed.Version
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("the trusted root: none usable: %w", errors.Join(errs...))
+	}
+	return best, nil
+}
+
 func profileOf(custom *json.RawMessage) string {
 	if custom == nil {
 		return ""
@@ -170,7 +202,8 @@ func (r *recorder) taken() map[int64][]byte {
 }
 
 // spool writes the refresh into a new directory beside the spool and swaps it in, so the privileged unit reads either
-// the last refresh or this one, never a mix (a read during the swap fails and is retried).
+// the last refresh or this one, never a mix: tuf.ReadSpool reads through one handle on the directory it opened.
+// One fetcher runs at a time (its timer unit); nothing here locks against a second.
 func spool(dir, meta, roots string, manifests map[string][]byte, maxRoots int) error {
 	next, old := dir+".new", dir+".old"
 	if err := os.RemoveAll(next); err != nil {

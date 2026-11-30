@@ -261,3 +261,37 @@ func TestTheFetcherTrustsTheRootItLastAccepted(t *testing.T) {
 		t.Fatalf("%d roots spooled above 1, want 2 (the chain a unit still on root 1 walks)", len(set.Roots))
 	}
 }
+
+func TestABrokenCacheNeverBlocksTheFetcher(t *testing.T) {
+	v, _, c, _ := setup(t)
+	v.release(1, map[string][2]string{"relikey-0.5.0-compose.json": {"compose", `{}`}})
+	if _, err := Refresh(c); err != nil {
+		t.Fatal(err)
+	}
+	// a truncated cache: the installed root is the start again
+	if err := os.WriteFile(filepath.Join(c.CacheDir, "metadata", "root.json"), []byte(`{"signed":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Refresh(c); err != nil {
+		t.Fatalf("a truncated cache blocked the fetcher: %v", err)
+	}
+}
+
+func TestANewerInstalledRootWinsOverTheCache(t *testing.T) {
+	v, _, c, _ := setup(t)
+	v.release(1, map[string][2]string{"relikey-0.5.0-compose.json": {"compose", `{}`}})
+	if _, err := Refresh(c); err != nil {
+		t.Fatal(err)
+	}
+	root2 := v.rotateRoot()
+	if err := os.WriteFile(c.RootFile, root2, 0o600); err != nil { // a reinstall ships root 2
+		t.Fatal(err)
+	}
+	got, err := startRoot(filepath.Join(c.CacheDir, "metadata", "root.json"), c.RootFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(root2) {
+		t.Fatal("the cached root 1 was taken over the installed root 2")
+	}
+}
