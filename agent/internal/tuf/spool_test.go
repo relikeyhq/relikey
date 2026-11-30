@@ -139,3 +139,28 @@ func TestTheSpoolNeedsEveryRole(t *testing.T) {
 	_, err := ReadSpool(dir, 1, DefaultLimits)
 	mustFail(t, err, "snapshot.json")
 }
+
+func TestTheSpoolListingIsCapped(t *testing.T) {
+	r := newRepo(t)
+	dir := writeSpool(t, r.set(), 2)
+	for i := range maxEntries + 1 {
+		if err := os.WriteFile(filepath.Join(dir, "junk-"+strconv.Itoa(i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := ReadSpool(dir, 1, DefaultLimits)
+	mustFail(t, err, "more than 4096 entries")
+}
+
+func TestTheSpoolIsReadFromTheDirectoryOpened(t *testing.T) {
+	// the files are read through one handle on the directory: a refresh read whole is accepted as before
+	r := newRepo(t)
+	dir := writeSpool(t, r.set(), 2)
+	s, err := ReadSpool(dir, 1, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(r.rootFile(), State{}, s, now); err != nil {
+		t.Fatal(err)
+	}
+}
