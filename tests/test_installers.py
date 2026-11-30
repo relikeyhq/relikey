@@ -250,7 +250,7 @@ def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine
 
 def test_site_keys_out_leaves_nothing_when_it_fails_half_way(tmp_path, monkeypatch):
     """A set is whole or absent: a failure after the first file (a full disk) leaves no directory to clear and no half
-    key for --apply; the engine is one of the two, never any command (red team 2026-11-30)."""
+    key for --apply; the engine is one of the two, never any command (adversarial review 2026-11-30)."""
     secrets = tmp_path / "secrets"
     secrets.mkdir()
     (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
