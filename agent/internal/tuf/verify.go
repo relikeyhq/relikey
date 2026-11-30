@@ -60,6 +60,14 @@ type Verified struct {
 // and targets, each signed by its role's threshold, consistent with each other, no older than prior, and unexpired at
 // now. now is the caller's trusted time: never earlier than the agent's signed time floor (decision 0029 point 6).
 func Verify(trustedRoot []byte, prior State, set Set, now time.Time) (*Verified, error) {
+	return VerifyWithin(DefaultLimits, trustedRoot, prior, set, now)
+}
+
+// VerifyWithin is Verify under other limits; a refresh beyond them is refused before any of it is parsed.
+func VerifyWithin(l Limits, trustedRoot []byte, prior State, set Set, now time.Time) (*Verified, error) {
+	if err := l.check(set); err != nil {
+		return nil, err
+	}
 	r, err := openRoot(trustedRoot)
 	if err != nil {
 		return nil, fmt.Errorf("the trusted root: %w", err)
