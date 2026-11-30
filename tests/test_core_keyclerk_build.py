@@ -4,7 +4,6 @@ source): the policies are compiled by the tag's own tools before the image is bu
 uncompiled is never built, because its desk would answer 500 on every policy call (run 14, F-14.3)."""
 import importlib.util
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
