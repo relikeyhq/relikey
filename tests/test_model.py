@@ -208,3 +208,16 @@ def test_a_link_without_tls_is_never_named_https():
     protocols["F-08"] = ["http", "ldaps"]
     errors, _ = cm.check_crypto({}, ids, protocols)
     assert [e for e in errors if "F-08: kex none" in e]
+
+
+def test_a_link_without_tls_is_loopback_in_the_flows_too():
+    """kex none is "loopback only" by crypto.yaml's own words: the flow must say so, where the loopback checks are made
+    (red team 2026-11-30)."""
+    flows = cm.load("flows.yaml")["flows"]
+    ids = {f["id"] for f in flows}
+    scopes = {f["id"]: f.get("scope") for f in flows}
+    errors, _ = cm.check_crypto({}, ids, None, scopes)
+    assert not [e for e in errors if "does not scope the flow loopback" in e]
+    scopes["F-08"] = None
+    errors, _ = cm.check_crypto({}, ids, None, scopes)
+    assert [e for e in errors if e.startswith("crypto.yaml F-08: kex none, but flows.yaml does not scope")]

@@ -43,11 +43,11 @@ components:
   broker:
     version: 26.8.2-3
     tls_server: none
-    tls_client: unverified
+    tls_client: classical
     checked: >
       Keycloak listens on the pod's loopback in plain http behind the front (F-22, compose.yaml); as a TLS client to the
-      organisation's IdP (F-12) it uses its JDK (image 26.8.2-3 carries the one fixed for Java4Shell), whose hybrid group support
-      is not verified
+      organisation's IdP (F-12) it uses its JDK (image 26.8.2-3 carries the one fixed for Java4Shell), which offers no
+      hybrid group: x25519 negotiated with an IdP that offers hybrid (handshake probe, lab core, 2026-11-30)
   facade:
     version: v0.6.3-alpine-rootless
     tls_server: unverified
