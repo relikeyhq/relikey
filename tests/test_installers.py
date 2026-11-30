@@ -4,6 +4,7 @@
 Their refusals say why and what completes the task, and stop before anything is started."""
 import ast
 import importlib.util
+import json
 import os
 import stat
 import sys
@@ -620,3 +621,86 @@ def test_upgrade_029_refuses_an_unlock_key_without_its_bundle_key(tmp_path, monk
         mod.upgrade_029_main([])
     message = str(refused.value.code)
     assert "but no bundle.key" in message and "--unlock-from" in message
+
+
+def _agent_json(secrets: Path) -> None:
+    secrets.mkdir(exist_ok=True)
+    (secrets / "agent.json").write_text(json.dumps({"edge": "plant-a", "mode": "enforce", "state_dir": "/var/lib/relikey",
+                                                    "pins": {"bundle_key": "b" * 64, "officer_key": "c" * 64},
+                                                    "unlock": {"key_file": "/etc/relikey/keys/unlock.key"}}),
+                                        encoding="utf-8")
+
+
+def test_config_set_changes_only_what_the_guides_ask_for(tmp_path, monkeypatch, capsys):
+    """agent.json belongs to the agent's user: the guides change it through config, each value checked, written whole,
+    given back to the agent (spare walk, 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    mod = installer("edge", secrets, monkeypatch)
+    owned = []
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: owned.append(engine))
+    assert mod.config_main(["set", "mode=shadow", f"pins.site_key={'a' * 64}", "unlock.self_service=true",
+                            "unlock.max_minutes=30", "--engine", "docker"]) == 0
+    cfg = json.loads((secrets / "agent.json").read_text(encoding="utf-8"))
+    assert cfg["mode"] == "shadow" and cfg["pins"] == {"bundle_key": "b" * 64, "officer_key": "c" * 64, "site_key": "a" * 64}
+    assert cfg["unlock"] == {"key_file": "/etc/relikey/keys/unlock.key", "self_service": True, "max_minutes": 30}
+    assert owned == ["docker"]                       # given back to the agent's user
+    assert "force-recreate agent" in capsys.readouterr().out
+    assert mod.config_main(["set", "pins.site_key="]) == 0      # empty removes it
+    assert "site_key" not in json.loads((secrets / "agent.json").read_text(encoding="utf-8"))["pins"]
+    assert not [p for p in secrets.iterdir() if p.name.startswith(".agent.json")]   # no temporary file left
+    assert mod.config_main(["show"]) == 0
+    assert 'mode = "shadow"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("pair,why", [
+    ("pins.bundle_key=" + "a" * 64, "KEY one of"),           # the enrolment's pins never change this way
+    ("unlock.key_file=/etc/passwd", "KEY one of"),
+    ("state_dir=/tmp", "KEY one of"),
+    ("mode=off", "shadow or enforce"),
+    ("pins.site_key=" + "A" * 64, "64 lower-case hex"),
+    ("unlock.max_minutes=1441", "1 to 1440"),
+    ("unlock.challenge_minutes=5", "10 to 30"),
+    ("unlock.self_service=yes", "true or false"),
+    ("metrics_dir=relative", "absolute path"),
+    ("metrics_dir=/a/../etc", "absolute path"),
+    ("mode", "KEY=VALUE"),
+    ("next_enrolment_key_file=/etc/shadow", "state or key directory"),
+    ("rotation_statement_file=/var/lib/relikey/../x", "state or key directory"),
+    ("clerk.pin_sha256=xyz", "64 lower-case hex"),
+    ("bastion.pin_sha256=" + "a" * 64, "KEY one of"),
+])
+def test_config_set_refuses_and_changes_nothing(tmp_path, monkeypatch, pair, why):
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    before = (secrets / "agent.json").read_text(encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: None)
+    with pytest.raises(SystemExit) as refused:
+        mod.config_main(["set", "mode=shadow", pair])       # a good pair before the bad one is not applied either
+    assert why in str(refused.value.code)
+    assert (secrets / "agent.json").read_text(encoding="utf-8") == before
+
+
+def test_config_reads_an_agent_json_this_user_cannot_read_through_the_engine(tmp_path, monkeypatch):
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    text = (secrets / "agent.json").read_text(encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self.name == "agent.json":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout=text, stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    assert json.loads(mod.read_agent_json("podman"))["edge"] == "plant-a"
+    assert calls[-1][:3] == ["podman", "unshare", "cat"]
+    assert json.loads(mod.read_agent_json("docker"))["edge"] == "plant-a"
+    assert calls[-1][:3] == ["docker", "run", "--rm"] and calls[-1][-2:] == ["cat", "/s/agent.json"]

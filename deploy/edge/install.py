@@ -28,6 +28,13 @@ The enrolment key lives in deploy/secrets/keys/, mounted writable at /etc/relike
 the staged key over it there (#134). An edge installed before that moves its key once, then recreates the agent:
 
     python deploy/edge/install.py move-keys
+
+agent.json belongs to the agent's user (0600), so it is changed through the installer, never by hand: the settings the
+guides ask for (mode, the site key's pin, the metrics directory, the phoned-unlock options), each checked, written
+whole, given back to the agent. Then recreate the agent:
+
+    python deploy/edge/install.py config show
+    python deploy/edge/install.py config set mode=shadow pins.site_key=<64 hex> [--engine docker]
 """
 import argparse
 import base64
@@ -446,6 +453,160 @@ def front_key(engine: str) -> str:
         return r.stdout
 
 
+def _int_in(lo: int, hi: int):
+    def check(v: str) -> int:
+        if not re.fullmatch(r"[0-9]{1,5}", v) or not lo <= int(v) <= hi:
+            raise ValueError(f"a whole number from {lo} to {hi}")
+        return int(v)
+    return check
+
+
+def _bool(v: str) -> bool:
+    if v not in ("true", "false"):
+        raise ValueError("true or false")
+    return v == "true"
+
+
+def _one_of(*allowed: str):
+    def check(v: str) -> str:
+        if v not in allowed:
+            raise ValueError(" or ".join(allowed))
+        return v
+    return check
+
+
+def _hex64_or_empty(v: str) -> str:
+    if v and not re.fullmatch(r"[0-9a-f]{64}", v):
+        raise ValueError("64 lower-case hex characters (the key's public half), or empty to remove it")
+    return v
+
+
+def _abs_path_or_empty(v: str) -> str:
+    if v and not (v.startswith("/") and re.fullmatch(r"/[A-Za-z0-9._/-]*", v) and ".." not in v.split("/")):
+        raise ValueError("an absolute path inside the agent's container, or empty to turn it off")
+    return v
+
+
+def _path_under(*dirs: str):
+    def check(v: str) -> str:
+        if v and not (any(v.startswith(d) for d in dirs) and re.fullmatch(r"/[A-Za-z0-9._/-]*", v)
+                      and ".." not in v.split("/")):
+            raise ValueError(f"a file under {' or '.join(dirs)} (the agent's state or key directory), or empty")
+        return v
+    return check
+
+
+# What config set may change: the settings the guides ask an operator for, each with the agent's own bounds (the agent
+# checks them again at start). The enrolment's keys and pins (bundle, officer, bastion) are never set this way; the
+# desk's certificate pin is, after the core's front is renewed (operations guide), as the installer printed it.
+CONFIG_KEYS = {
+    "mode": _one_of("shadow", "enforce"),
+    "pins.site_key": _hex64_or_empty,
+    "metrics_dir": _abs_path_or_empty,
+    "unlock.self_service": _bool,
+    "unlock.require_pin": _bool,
+    "unlock.max_minutes": _int_in(1, 1440),
+    "unlock.challenge_minutes": _int_in(10, 30),
+    "unlock.wrong_per_hour": _int_in(1, 10),
+    "unlock.lockout_minutes": _int_in(10, 1440),
+    "next_enrolment_key_file": _path_under("/var/lib/relikey/", "/etc/relikey/keys/"),   # a key rotation (#26, #134)
+    "rotation_statement_file": _path_under("/var/lib/relikey/", "/etc/relikey/keys/"),
+    "clerk.pin_sha256": _hex64_or_empty,
+}
+
+
+def read_agent_json(engine: str) -> str:
+    """agent.json as the agent's user owns it: directly when this user may read it (root, or before fix_owners ran),
+    else in the engine's own mapping, as fix_owners writes it (podman unshare; busybox under rootful docker)."""
+    p = SECRETS / "agent.json"
+    try:
+        return p.read_text(encoding="utf-8")
+    except PermissionError:
+        pass
+    if engine == "podman":
+        cmd = [engine, "unshare", "cat", str(p)]
+    else:
+        cmd = [engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/agent.json"]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"{p}: not readable by this user, nor through {engine}: {r.stderr.strip()[:300] or 'no output'}. Run "
+                 "config with --engine set to the engine this edge runs on")
+    return r.stdout
+
+
+def apply_config(cfg: dict, pairs: list[str]) -> list[str]:
+    """Sets each KEY=VALUE on cfg after checking it; returns what changed, as lines to print. Nothing changes when any
+    pair is refused."""
+    changes, staged = [], []
+    for pair in pairs:
+        key, sep, raw = pair.partition("=")
+        if not sep or key not in CONFIG_KEYS:
+            sys.exit(f"config set {pair!r}: KEY=VALUE with KEY one of {', '.join(CONFIG_KEYS)}; other settings "
+                     "change only by installing again (keys and pins are the enrolment's)")
+        try:
+            value = CONFIG_KEYS[key](raw)
+        except ValueError as e:
+            sys.exit(f"config set {key}: {raw!r} is not {e}")
+        staged.append((key, value))
+    for key, value in staged:
+        node, *rest = key.split(".")
+        parent, leaf = (cfg.setdefault(node, {}), rest[0]) if rest else (cfg, node)
+        if not isinstance(parent, dict):
+            sys.exit(f"agent.json: {node} is not an object; install again")
+        old = parent.get(leaf)
+        if value == "" and leaf in parent:
+            del parent[leaf]
+        elif value != "":
+            parent[leaf] = value
+        changes.append(f"  {key}: {json.dumps(old)} -> {json.dumps(value if value != '' else None)}")
+    return changes
+
+
+def config_main(argv: list[str]) -> int:
+    """Shows or changes the agent's settings an operator may change (agent.json belongs to the agent's user)."""
+    a = argparse.ArgumentParser(prog="install.py config", description=config_main.__doc__)
+    a.add_argument("action", choices=("show", "set"))
+    a.add_argument("pairs", nargs="*", metavar="KEY=VALUE", help=f"for set; KEY one of {', '.join(CONFIG_KEYS)}")
+    a.add_argument("--engine", default="podman", choices=("podman", "docker"))
+    o = a.parse_args(argv)
+    if not (SECRETS / "agent.json").exists():
+        sys.exit(f"{SECRETS / 'agent.json'}: missing; run this on an installed edge")
+    try:
+        cfg = json.loads(read_agent_json(o.engine))
+    except json.JSONDecodeError as e:
+        sys.exit(f"agent.json is not JSON ({e}); install again or restore it from a backup")
+    if not isinstance(cfg, dict) or "edge" not in cfg:
+        sys.exit("agent.json does not hold an edge's configuration; install again or restore it from a backup")
+    if o.action == "show":
+        for key in CONFIG_KEYS:
+            node, *rest = key.split(".")
+            v = (cfg.get(node) or {}).get(rest[0]) if rest else cfg.get(node)
+            print(f"{key} = {json.dumps(v)}")
+        return 0
+    if not o.pairs:
+        sys.exit("config set: give at least one KEY=VALUE")
+    changes = apply_config(cfg, o.pairs)
+    # written whole beside the old one and renamed over it, then given back to the agent's user
+    p = SECRETS / "agent.json"
+    tmp = SECRETS / f".agent.json.{secrets.token_hex(4)}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(cfg, indent=2) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
+        os.chown(p, AGENT_UID, AGENT_UID)
+    fix_owners(o.engine)
+    print("agent.json changed:\n" + "\n".join(changes))
+    print(f"then: {o.engine} compose -f {COMPOSE.relative_to(ROOT).as_posix()} up -d --force-recreate agent")
+    return 0
+
+
 def site_keys_main(argv: list[str]) -> int:
     """What people's clients see of an edge (its SSH host key and the front's certificate), the same on its nodes, so
     a cold spare that takes over (decision 0028) shows no new host key and no new certificate."""
@@ -613,6 +774,8 @@ def main() -> int:
         return move_keys_main(sys.argv[2:])
     if sys.argv[1:2] == ["site-keys"]:
         return site_keys_main(sys.argv[2:])
+    if sys.argv[1:2] == ["config"]:
+        return config_main(sys.argv[2:])
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--edge", required=True)
     a.add_argument("--desk", required=True, help="KeyClerk base URL (https)")

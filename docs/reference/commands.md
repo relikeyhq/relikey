@@ -182,6 +182,13 @@ the staged key over it there (#134). An edge installed before that moves its key
 
     python deploy/edge/install.py move-keys
 
+agent.json belongs to the agent's user (0600), so it is changed through the installer, never by hand: the settings the
+guides ask for (mode, the site key's pin, the metrics directory, the phoned-unlock options), each checked, written
+whole, given back to the agent. Then recreate the agent:
+
+    python deploy/edge/install.py config show
+    python deploy/edge/install.py config set mode=shadow pins.site_key=<64 hex> [--engine docker]
+
 options:
   -h, --help            show this help message and exit
   --edge EDGE
