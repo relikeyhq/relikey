@@ -189,7 +189,7 @@ func TestPromoteRefusesAnExpiredStatement(t *testing.T) {
 	})
 }
 
-// Red team 2026-11-30 (decision 0028): a spare set to enforce without a recorded promotion does not start; with the
+// adversarial review 2026-11-30 (decision 0028): a spare set to enforce without a recorded promotion does not start; with the
 // promotion recorded it does, and a node that pins no site key is not a spare.
 func TestASpareEnforcesOnlyOncePromoted(t *testing.T) {
 	v := siteSet(t)
