@@ -72,11 +72,11 @@ links:
   F-05: {kex: none, policy: required, ends: [clerk, broker], note: loopback http inside the core pod}
   F-06: {kex: hybrid, policy: required, ends: [agent, front], note: the agent refuses a non-hybrid handshake and reports the group}
   F-07: {kex: hybrid, policy: required, ends: [agent, bastion rustls], note: loopback on the edge host}
-  F-08: {kex: unverified, policy: visible, ends: [agent, facade], note: loopback; lldap's TLS not verified, so not pinned}
+  F-08: {kex: none, policy: visible, ends: [agent, facade], note: "loopback; the facade's admin API serves plain HTTP only and refuses TLS (measured on a lab edge, lldap v0.6.3, 2026-11-30). Not used yet: C-03, which uses it, must turn on lldap's TLS or keep this a loopback-only plain link, and say which"}
   F-09: {kex: conditional, policy: record, ends: [bastion rustls, organisation store]}
   F-10: {kex: conditional, policy: record, ends: [bastion, legacy system], note: "per target: the SSH client list reaches DH_G1_SHA1 and TLS 'preferred' mode falls back to plaintext; a per-target floor is part A3"}
   F-11: {kex: conditional, policy: record, ends: [legacy system, facade], note: whatever the legacy LDAP client speaks; plain LDAP only where the system cannot do LDAPS}
-  F-12: {kex: unverified, policy: record, ends: [broker JDK, organisation IdP]}
+  F-12: {kex: classical, policy: record, ends: [broker JDK, organisation IdP], note: "Keycloak 26.8.2-3 (OpenJDK 21.0.13) offers x25519, the NIST curves, x448 and ffdhe, no hybrid group; x25519 negotiated with an OpenSSL 3.5 IdP that offers hybrid (probe through the admin API's import from URL, lab core, 2026-11-30). Moves with the broker image's JDK"}
   F-13: {kex: conditional, policy: record, ends: [clerk, organisation store]}
   F-14: {kex: conditional, policy: record, ends: [clerk, OpenBao]}
   F-15: {kex: n/a, policy: record, ends: [person, legacy panel], note: no network}

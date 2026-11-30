@@ -562,7 +562,7 @@
    "properties": [
     {
      "name": "relikey:kex",
-     "value": "unverified"
+     "value": "none"
     },
     {
      "name": "relikey:policy",
@@ -646,7 +646,7 @@
    "properties": [
     {
      "name": "relikey:kex",
-     "value": "unverified"
+     "value": "classical"
     },
     {
      "name": "relikey:policy",

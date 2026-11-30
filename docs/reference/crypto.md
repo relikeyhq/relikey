@@ -17,11 +17,11 @@ What protects each link, each signed or encrypted format and each long-lived key
 | F-05 | clerk | broker | http | none | required | clerk, broker | loopback http inside the core pod |
 | F-06 | agent | front | https | hybrid | required | agent, front | the agent refuses a non-hybrid handshake and reports the group |
 | F-07 | agent | bastion | https | hybrid | required | agent, bastion rustls | loopback on the edge host |
-| F-08 | agent | facade | https | unverified | visible | agent, facade | loopback; lldap's TLS not verified |
+| F-08 | agent | facade | https | none | visible | agent, facade | loopback; the facade's admin API serves plain HTTP only and refuses TLS (measured on a lab edge, lldap v0.6.3, 2026-11-30). Not used yet: C-03, which uses it, must turn on lldap's TLS or keep this a loopback-only plain link, and say which |
 | F-09 | bastion | org-store | https | conditional | record | bastion rustls, organisation store |  |
 | F-10 | bastion | legacy | ssh, rdp, vnc, mysql, postgres, https | conditional | record | bastion, legacy system | per target: the SSH client list reaches DH_G1_SHA1 and TLS 'preferred' mode falls back to plaintext; a per-target floor is part A3 |
 | F-11 | legacy | facade | ldaps, ldap | conditional | record | legacy system, facade | whatever the legacy LDAP client speaks; plain LDAP only where the system cannot do LDAPS |
-| F-12 | broker | org-idp | https | unverified | record | broker JDK, organisation IdP |  |
+| F-12 | broker | org-idp | https | classical | record | broker JDK, organisation IdP | Keycloak 26.8.2-3 (OpenJDK 21.0.13) offers x25519, the NIST curves, x448 and ffdhe, no hybrid group; x25519 negotiated with an OpenSSL 3.5 IdP that offers hybrid (probe through the admin API's import from URL, lab core, 2026-11-30). Moves with the broker image's JDK |
 | F-13 | clerk | org-store | https, syslog-tls | conditional | record | clerk, organisation store |  |
 | F-14 | clerk | vault | https | conditional | record | clerk, OpenBao |  |
 | F-15 | person | legacy | local-panel | n/a | record | person, legacy panel | no network |
