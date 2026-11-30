@@ -66,6 +66,36 @@ func (a *Agent) unlockVisits(rec state.Record) []kcedge.VisitLease {
 	return out
 }
 
+// unlockReport reads this node's phoned-unlock grants for the report (edge protocol 1.7); none when phoned unlock is
+// off or its state cannot be read (the next report carries them).
+func (a *Agent) unlockReport() []kcedge.UnlockGrant {
+	if a.UnlockSetup == nil || a.UnlockDir == "" {
+		return nil
+	}
+	var out []kcedge.UnlockGrant
+	if err := unlock.Update(a.UnlockDir, func(st *unlock.State) error {
+		out = unlock.ForReport(st)
+		return nil
+	}); err != nil {
+		a.Log.Warn("phoned unlock: its state was not read; the report carries no unlocks this time", "err", err)
+		return nil
+	}
+	return out
+}
+
+// unlocksDelivered drops the grants a delivered report carried ended.
+func (a *Agent) unlocksDelivered(sent []kcedge.UnlockGrant) {
+	if len(sent) == 0 {
+		return
+	}
+	if err := unlock.Update(a.UnlockDir, func(st *unlock.State) error {
+		unlock.Delivered(st, sent)
+		return nil
+	}); err != nil {
+		a.Log.Warn("phoned unlock: the delivered grants were not recorded; they are reported again", "err", err)
+	}
+}
+
 // emitUnlock writes one phoned-unlock record into the chain: never the code.
 func (a *Agent) emitUnlock(e unlock.Event) {
 	outcome, severity := events.Success, events.Info

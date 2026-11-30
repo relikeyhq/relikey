@@ -978,8 +978,9 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	removals := rec.Removals[:min(len(rec.Removals), kcedge.MaxRemovals)]
+	unlocks := a.unlockReport()
 	err := a.Clerk.SendReport(rctx, keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
-		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(),
+		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(), Unlocks: unlocks,
 		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}})
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -988,6 +989,7 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 		return
 	}
 	a.sendEndedEarly(rctx, rec.EndedEarly)
+	a.unlocksDelivered(unlocks)
 	if len(removals) > 0 { // delivered: drop them, unless the record moved on meanwhile (sent again then; the desk keeps the first)
 		cur := a.Store.Get()
 		if len(cur.Removals) >= len(removals) && slices.Equal(cur.Removals[:len(removals)], removals) {

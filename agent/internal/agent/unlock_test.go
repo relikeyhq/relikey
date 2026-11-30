@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 
 	"relikey/agent/internal/apply"
 	"relikey/agent/internal/clock"
+	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/state"
 	"relikey/agent/internal/unlock"
 	"relikey/agent/pkg/events"
@@ -45,6 +47,9 @@ func seedUnlock(t *testing.T, a *Agent, line string, judge func(person, target, 
 		st.Grants = append(st.Grants, unlock.Grant{Account: "unlock-abcdefgh", Person: "op:ann", Target: "plc",
 			Role: "plc-operator", Key: line, Nonce: "ABCDEFGHIJKLMNOP", Minutes: 30,
 			From: unlock.Mark{Boot: a.Clock.BootID(), Up: a.Clock.Boot()}, GrantedAt: a.Clock.Now()})
+		st.Reported = append(st.Reported, kcedge.UnlockGrant{Node: "n1", Nonce: "ABCDEFGHIJKLMNOP", Person: "op:ann",
+			Target: "plc", Fingerprint: "SHA256:x", Minutes: 30, Receipt: "ABCDEF",
+			GrantedAt: a.Clock.Now().UTC().Format(time.RFC3339)})
 		st.Events = append(st.Events, unlock.Event{Kind: "granted", Node: "n1", Person: "op:ann", Target: "plc",
 			Nonce: "ABCDEFGHIJKLMNOP", Minutes: 30, At: a.Clock.Now()})
 		return nil
@@ -108,5 +113,36 @@ func TestNoGrantWithoutAVerifiedBundle(t *testing.T) {
 	}
 	if got := a.unlockVisits(state.Record{Ended: true}); len(got) != 0 {
 		t.Fatalf("an ended edge applied %d grants", len(got))
+	}
+}
+
+// Edge protocol 1.7: the report carries this node's grants from phoned unlock codes, so the desk matches each to the
+// code it read; a running grant stays in the state to be reported again with its end.
+func TestTheReportCarriesTheNodesUnlockGrants(t *testing.T) {
+	line := skLine(t)
+	var dir string
+	r := newRigTuned(t, func(a *Agent) {
+		seedUnlock(t, a, line, func(string, string, string, int) error { return nil })
+		dir = a.UnlockDir
+	})
+	r.eventually("a report with the grant", func() bool {
+		var rep struct {
+			Unlocks []map[string]any `json:"unlocks"`
+		}
+		b := r.kc.LastReport()
+		if b == nil || json.Unmarshal(b, &rep) != nil || len(rep.Unlocks) != 1 {
+			return false
+		}
+		u := rep.Unlocks[0]
+		end, has := u["ended_at"]
+		return u["nonce"] == "ABCDEFGHIJKLMNOP" && u["node"] == "n1" && u["receipt"] == "ABCDEF" && has && end == nil
+	})
+	if err := unlock.Update(dir, func(st *unlock.State) error {
+		if len(st.Reported) != 1 {
+			t.Errorf("a running grant left the state once reported: %+v", st.Reported)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

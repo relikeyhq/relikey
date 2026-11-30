@@ -179,6 +179,46 @@ type State struct {
 	// Limits are that same bundle's unlock_limits (edge protocol 1.7), nil when it carries none: they only tighten
 	// this node's own limits (Tighten).
 	Limits *Limits `json:"limits,omitempty"`
+	// Reported are this node's grants for the desk's report (edge protocol 1.7), oldest first, each kept until a
+	// delivered report carried it ended (Delivered).
+	Reported []kcedge.UnlockGrant `json:"reported,omitempty"`
+}
+
+// maxReported bounds the grants kept for a desk that is long out of reach; the oldest ended ones go first, and the
+// chain keeps every grant's events regardless.
+const maxReported = 500
+
+// ForReport returns the grants the next report carries: the oldest, at most kcedge.MaxUnlockGrants.
+func ForReport(st *State) []kcedge.UnlockGrant {
+	return slices.Clone(st.Reported[:min(len(st.Reported), kcedge.MaxUnlockGrants)])
+}
+
+// Delivered drops the grants a delivered report carried ended; a running one stays, to be reported again ended.
+func Delivered(st *State, sent []kcedge.UnlockGrant) {
+	done := map[string]bool{}
+	for _, g := range sent {
+		if g.EndedAt != nil {
+			done[g.Nonce] = true
+		}
+	}
+	st.Reported = slices.DeleteFunc(st.Reported, func(g kcedge.UnlockGrant) bool { return g.EndedAt != nil && done[g.Nonce] })
+}
+
+// reportEnded notes a grant's end for the report: when its minutes ran out on this boot, or now when a reboot or a
+// stale grant ended it sooner.
+func (st *State) reportEnded(c clock.Clock, g Grant) {
+	end := c.Now()
+	if g.From.Boot == c.BootID() {
+		if due := g.GrantedAt.Add(time.Duration(g.Minutes) * time.Minute); due.Before(end) {
+			end = due
+		}
+	}
+	at := end.UTC().Format(time.RFC3339)
+	for i := range st.Reported {
+		if st.Reported[i].Nonce == g.Nonce && st.Reported[i].EndedAt == nil {
+			st.Reported[i].EndedAt = &at
+		}
+	}
 }
 
 // Limits are the policy's phoned-unlock limits as the bundle carries them: the longest grant and unlocks an hour.
@@ -363,6 +403,15 @@ func Unlock(st *State, c clock.Clock, p Params, entry, nonce, code string, minut
 		From:    now(c), GrantedAt: c.Now()}
 	st.Grants = append(st.Grants, g)
 	st.Granted = append(st.Granted, g.From)
+	st.Reported = append(st.Reported, kcedge.UnlockGrant{Node: p.Node, Nonce: nonce, Person: g.Person, Target: g.Target,
+		Fingerprint: g.Fingerprint, Minutes: minutes, Receipt: g.Receipt, GrantedAt: g.GrantedAt.UTC().Format(time.RFC3339)})
+	for len(st.Reported) > maxReported {
+		i := slices.IndexFunc(st.Reported, func(r kcedge.UnlockGrant) bool { return r.EndedAt != nil })
+		if i < 0 {
+			break
+		}
+		st.Reported = slices.Delete(st.Reported, i, i+1)
+	}
 	st.event(c, p, Event{Kind: "granted", Entry: entry, Person: g.Person, Target: g.Target, Fingerprint: g.Fingerprint,
 		Nonce: nonce, Minutes: minutes, Receipt: g.Receipt})
 	return &g, nil
@@ -442,6 +491,7 @@ func (st *State) prune(c clock.Clock, p Params) {
 			return false
 		}
 		st.event(c, p, Event{Kind: "ended", Person: g.Person, Target: g.Target, Nonce: g.Nonce, Minutes: g.Minutes})
+		st.reportEnded(c, g)
 		return true
 	})
 	st.Made = slices.DeleteFunc(st.Made, func(m Mark) bool { return since(c, m) >= time.Hour })

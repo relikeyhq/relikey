@@ -12,7 +12,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -553,5 +556,70 @@ func TestThePolicyCapsUnlocksAnHour(t *testing.T) {
 	ch, code = proven(t, st, c, p, EntryAdmin, "op:cat", 5)
 	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
 		t.Fatalf("after the hour an unlock is still refused: %v", err)
+	}
+}
+
+func TestAGrantIsReportedUntilItsEndIsDelivered(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 20)
+	g, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := ForReport(st)
+	want := kcedge.UnlockGrant{Node: "n1", Nonce: ch.Nonce, Person: "op:ann", Target: "plc-ssh", Fingerprint: ch.Fingerprint,
+		Minutes: 20, Receipt: g.Receipt, GrantedAt: "2026-11-29T12:00:00Z"}
+	if len(sent) != 1 || sent[0].EndedAt != nil || sent[0] != want {
+		t.Fatalf("report %+v, want %+v", sent, want)
+	}
+	Delivered(st, sent)
+	if len(st.Reported) != 1 {
+		t.Fatal("a running grant was dropped once reported")
+	}
+	c.Advance(25 * time.Minute) // the tick comes late: the end is still when the minutes ran out
+	Prune(st, c, p)
+	sent = ForReport(st)
+	if len(sent) != 1 || sent[0].EndedAt == nil || *sent[0].EndedAt != "2026-11-29T12:20:00Z" {
+		t.Fatalf("the ended grant reports %+v", sent)
+	}
+	Delivered(st, nil) // a report not delivered drops nothing
+	if len(st.Reported) != 1 {
+		t.Fatal("an undelivered end was dropped")
+	}
+	Delivered(st, sent)
+	if len(st.Reported) != 0 {
+		t.Fatalf("a delivered end stayed: %+v", st.Reported)
+	}
+}
+
+func TestARebootEndsAReportedGrantAtOnce(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	ch, code := proven(t, st, c, p, EntryAdmin, "op:ann", 60)
+	if _, err := Unlock(st, c, p, EntryAdmin, ch.Nonce, code, 0); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(10 * time.Minute)
+	c.ID, c.Up = "boot-2", time.Minute
+	Prune(st, c, p)
+	if r := ForReport(st); len(r) != 1 || r[0].EndedAt == nil || *r[0].EndedAt != c.Now().UTC().Format(time.RFC3339) {
+		t.Fatalf("a reboot's end reports %+v", r)
+	}
+}
+
+// The wire shape is KeyClerk 0.30.0's UNLOCK_GRANT_FIELDS exactly, ended_at null while the grant runs.
+func TestTheUnlockGrantIsKeyClerksShape(t *testing.T) {
+	b, err := json.Marshal(kcedge.UnlockGrant{Node: "n", Nonce: "x", Person: "op:a", Target: "t", Fingerprint: "f", Minutes: 1,
+		Receipt: "ABCDEF", GrantedAt: "2026-11-29T12:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	keys := slices.Sorted(maps.Keys(m))
+	want := []string{"ended_at", "fingerprint", "granted_at", "minutes", "node", "nonce", "person", "receipt", "target"}
+	if !slices.Equal(keys, want) || m["ended_at"] != nil {
+		t.Fatalf("fields %v (ended_at %v), want %v", keys, m["ended_at"], want)
 	}
 }

@@ -576,6 +576,24 @@ type Removal struct {
 	At      string `json:"at"`
 }
 
+// UnlockGrant is one grant the node made from a phoned unlock code, for the report's unlocks member (edge protocol
+// 1.7): the desk matches it to the code read by node and nonce, and notes its end. EndedAt is nil while it runs. A
+// node reports only its own grants.
+type UnlockGrant struct {
+	Node        string  `json:"node"`
+	Nonce       string  `json:"nonce"`
+	Person      string  `json:"person"`
+	Target      string  `json:"target"`
+	Fingerprint string  `json:"fingerprint"`
+	Minutes     int     `json:"minutes"`
+	Receipt     string  `json:"receipt"`
+	GrantedAt   string  `json:"granted_at"`
+	EndedAt     *string `json:"ended_at"`
+}
+
+// MaxUnlockGrants is the most grants one report carries.
+const MaxUnlockGrants = 50
+
 // EndedEarly is a lease whose assignment the bastion took away before the lease's until (edge protocol 1.4, incident
 // lease_ended_early): the lease, the bastion as system, and when, as a time with its zone.
 type EndedEarly struct {
