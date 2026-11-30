@@ -187,10 +187,9 @@ A site that wants a second box gets a warm spare: a second node of the same edge
 current and changes nothing, until an operator on site makes it the active node. It takes over by hand, in minutes;
 automatic failover is designed (0028 option A) and built only when a site needs it.
 
-A spare needs KeyClerk 0.30.0 at the core. KeyClerk 0.29's desk cannot yet enrol a second node or record the
-site key through its changes (only a desk on KeyClerk's signed-YAML store can), so a spare enrolled on a ReliKey
-core cannot pull bundles yet, and the desk refuses its promotion. The agent's side is built and tested against
-KeyClerk's reference; the takeover is walked once the core can enrol the spare.
+A spare needs KeyClerk 0.31.2 at the core, whose desk enrols the second node and the site key through its own changes
+(`enrol_edge` or `rotate_edge` with `node2` and `site_key`, the site key's pin made with `edge_cli site-pin`). The
+agent's side is built and tested against KeyClerk's reference; the takeover on a ReliKey core is not walked yet.
 
 **Set it up**
 1. On the active node, make the site keys once: `python deploy/edge/install.py site-keys --out <dir>` (a new SSH host
@@ -272,9 +271,16 @@ For a person with no live lease who needs a target while the edge cannot reach t
 approves one short access over the phone (decision 0030; the commands are in
 [the agent page](../agent.md#phoned-unlock-decision-0030)).
 
-**Not usable yet.** The officer's ceiling judges each unlock as its own kind, and KeyClerk adds unlock rules to the
-ceiling with edge protocol 1.7 (KeyClerk 0.30.0). Until then every challenge is refused and says so. Set it up now so it
-works when the ceiling allows it.
+**The officer's consent.** Each unlock is judged by the edge's sealed ceiling as its own kind (edge protocol 1.7). A
+ceiling without unlock rules refuses every challenge and says so; that is how every edge starts, and how it stays after
+an upgrade until the officer decides. To allow it, the edge officer seals a ceiling with unlock rules, for example
+`edge_cli ceiling ... --unlock-targets plc-ssh --unlock-roles plc-operators --unlock-max-minutes 60`
+(`--unlock-persons` names people, `--unlock-basic` allows it on an edge not attested assured), and sets it as usual.
+A role counts only through the person's low-class lease for that target. The core's policy (KeyClerk's edge.rego,
+`unlock_max_minutes` and `unlock_per_hour`) can only shorten and cap what the node allows.
+
+**Upgrading.** Upgrade every edge's agent before the officer seals unlock rules: an agent before edge protocol 1.7
+refuses a ceiling with them, and with it every lease.
 
 **Set up.**
 1. A new edge: the core's installer prints the desk's unlock key; give it to the edge's installer as
@@ -294,7 +300,8 @@ works when the ceiling allows it.
 3. The person calls an unlock approver of this edge (never themselves). The approver calls them back on a number they
    already hold, enters the values at the desk, and reads back the code.
 4. `relikey-agent unlock -nonce N -code CODE` (with `-minutes` when the approver approved fewer): prints the account
-   (`unlock-...`) and a receipt the person reads back to the approver. The agent applies it at its next tick.
+   (`unlock-...`) and a receipt the person reads back to the approver, who notes it at the desk. The agent applies it at
+   its next tick, and its next report tells the desk about the grant.
 
 **What to expect.** The grant ends after its minutes or at the next reboot, whichever is first. Three wrong codes drop a
 challenge (start a new one); five within an hour lock out unlock for 30 minutes. If right codes keep failing, the

@@ -120,12 +120,19 @@ Warpgate's database replicates a cache, and the election exists only to keep tha
    - report comparisons (attestation, bastion, drift, active node) and the incident cap per node;
    - the evidence chain per node, before C-12 is built;
    - relay tightenings accepted against a node's own applied serial;
-   - the escrow item id with the node in it.
+   - the escrow item id with the node in it;
+   - phoned unlock's hourly cap (`unlock_limits.per_hour`, edge protocol 1.7) counted per edge across its nodes from
+     the grants each node reports (they name their node): a node counts only its own grants, so two enforcing
+     nodes would allow twice the cap (added 2026-11-30).
    ReliKey:
    - the fleet service keyed by edge and node (it refuses a second node's key today): blocking;
    - the event source `edge/<node key id>`;
    - the activation report and the arbiter;
-   - LDAP lease credentials (0003) minted once per lease and installed on both nodes, never rotated per node.
+   - LDAP lease credentials (0003) minted once per lease and installed on both nodes, never rotated per node;
+   - signed updates (0029) rolled across the nodes, one node at a time, each gated before the next starts: never
+     both nodes switching at once (added 2026-11-30);
+   - the cold spare's refusal to enforce without a recorded promotion (`coldSpareMayEnforce`, point 1) lifted by
+     Option A's profile, where both nodes enforce (added 2026-11-30).
 7. **Accepted residuals.** A carried visit lease (section 9) works on both nodes, and a node that never saw a newer
    carried serial accepts the older one until its window ends (at most 24 hours); nodes exchange their carried floors
    when they hear each other. Each node's session history and recordings are its own; a dead node loses what it had
@@ -191,6 +198,10 @@ unreachable, which here buys no safety.
   per-edge structures change as listed in its point 6, and ReliKey's fleet service admits a second node of an edge
   (an amendment of 0026 point 15, which refuses a second key for an edge today).
 - armv7 nodes work as single-node edges do, as a spare or a second node alike.
+- **Kept ready, also in new work** (maintainer, 2026-11-30): the stack stays able to take Option A. Any new state,
+  counter, limit, floor or report member on an edge says whether it is per node or per edge, and why, in the
+  decision or design that adds it; a per-node one that Option A would have to count per edge goes on point 6's list
+  above, so the cost of building A stays visible. The trigger for building A is unchanged.
 
 ## Changelog
 - 2026-11-06: draft 1 (pg_auto_failover), modelled and reviewed adversarially.
@@ -203,3 +214,5 @@ unreachable, which here buys no safety.
   ready behind a trigger, option B rejected.
 - 2026-11-06: the spare is kept warm (shadow mode), found writing its takeover guide (#138).
 - 2026-11-06: IPv6 for option A's address (neighbour advertisement, duplicate address detection).
+- 2026-11-30: Option A kept ready in new work: per-edge counting of phoned unlock's hourly cap, updates rolled one
+  node at a time, the cold spare's enforce refusal lifted by A's profile; a rule that new edge state names its scope.

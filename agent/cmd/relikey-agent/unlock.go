@@ -46,7 +46,10 @@ func unlockSetup(c *Config, st *unlock.State) (unlock.Params, error) {
 			return kcedge.UnlockSecret(uk, c.Unlock.DeskKey, kcedge.UnlockPublicString(uk), c.Edge, node)
 		}}
 	if st != nil && st.Ceiling != "" {
-		p.Judge = unlock.CeilingJudge(st.Ceiling)
+		p.Judge = unlock.CeilingJudge(st.Ceiling, st.LeaseRoles)
+	}
+	if st != nil {
+		p = p.Tighten(st.Limits) // the bundle's unlock_limits: min(policy, own), never looser (edge protocol 1.7)
 	}
 	return p, p.Check()
 }
