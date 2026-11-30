@@ -239,10 +239,14 @@ func spool(dir, meta, roots string, manifests map[string][]byte, maxRoots int) e
 		}
 	}
 	for name, b := range manifests {
-		if err := os.WriteFile(filepath.Join(next, "targets", url.PathEscape(name)), b, 0o644); err != nil {
+		if err := writeSynced(filepath.Join(next, "targets", url.PathEscape(name)), b); err != nil {
 			return err
 		}
 	}
+	// everything in the new spool is on disk before it is swapped in (temp, fsync, rename: a crash never leaves a spool
+	// whose names point at unwritten bytes)
+	syncDir(filepath.Join(next, "targets"))
+	syncDir(next)
 	if err := os.RemoveAll(old); err != nil {
 		return err
 	}
@@ -252,6 +256,7 @@ func spool(dir, meta, roots string, manifests map[string][]byte, maxRoots int) e
 	if err := os.Rename(next, dir); err != nil {
 		return err
 	}
+	syncDir(filepath.Dir(dir))
 	return os.RemoveAll(old)
 }
 
@@ -260,7 +265,27 @@ func copyFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(to, b, 0o644)
+	return writeSynced(to, b)
+}
+
+// writeSynced writes a new file and flushes it to disk.
+func writeSynced(path string, b []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	serr := f.Sync()
+	return errors.Join(werr, serr, f.Close())
+}
+
+// syncDir flushes a directory's entries (the renames in it). Best effort: Windows cannot sync a directory, and the
+// fetcher runs on Linux.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }
 
 func writeAtomic(path string, b []byte) error {
@@ -275,5 +300,9 @@ func writeAtomic(path string, b []byte) error {
 		os.Remove(f.Name())
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(path))
+	return nil
 }
