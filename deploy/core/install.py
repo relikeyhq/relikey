@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 CORE = ROOT / "deploy" / "core"
 KEYCLERK_VERSION = "0.31.0"                      # model/components.yaml, id clerk
-KEYCLERK_COMMIT = "91bf4bf2a07b453b5535c1adc21bcd886e565834"   # the signed tag v0.31.0 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
+KEYCLERK_COMMIT = "8df77c772dd19ee2ecd302ff096c23db0b025e26"   # the signed tag v0.31.0 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
 KEYCLERK_UID = 10001
 HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 
