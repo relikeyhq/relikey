@@ -37,6 +37,77 @@ Releases are semver tags, `v0.1.0` first. A ReliKey release is its pins and its 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- The agent has the edge's half of phoned unlock (decision 0030, contract C-08): `unlock-challenge`,
+  `unlock-prove`, `unlock`, `unlock-cancel` and `unlock-status`, a presence proof from the person's security key,
+  single-use codes with a rate limit and lock-out, a receipt, and grants as short visit leases on their own Warpgate
+  account that a reboot ends. Every unlock is refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0,
+  edge protocol 1.7).
+- The edge installer makes the node's phoned-unlock key (P-256, `keys/unlock.key`), prints its public half to name in
+  the enrolment statement (`--unlock-key`), and pins the desk's unlock key from `--desk-unlock-key`, which the core's
+  installer now prints; `install.py unlock-key --desk-unlock-key KEY` does both for an edge installed before (then a
+  rotation statement names the new key). Phoned unlock is on only when both keys are set.
+- An account the agent makes for one person, a phoned unlock or a visit lease, names the person's anchor in its
+  description beside the managed marker, where the bastion keeps descriptions (Warpgate does; an adapter says so as
+  `bastion.Describer`). The agent still recognises the marker alone as its own.
+- `relikey-agent promote -statement FILE` makes a spare the edge's active node by hand (decision 0028): it checks the
+  site key's promotion statement (`kc-edge-site-v2`, edge protocol 1.6) against the new `pins.site_key`, this edge and
+  this node, and the agent then reports a break-glass activation, which the desk records with its incident. The check
+  is tested against KeyClerk's own reference. A spare needs KeyClerk 0.30.0 at the core, whose desk can enrol a second
+  node and the site key; the takeover is walked then.
+
+### Changed
+- The core runs KeyClerk 0.29.1 (signed tag 37144b2): the checking signer holds the edges' bundle key and computes
+  every phoned unlock code, and leases name bastion accounts only from the reconciler's sealed identity map. The
+  installer writes `identity.pub` (the public half of `mark.key`), which the signer pins with `--identity-key`.
+  Upgrading a core: update the checkout, then run `install.py upgrade-0.29` before starting the new images; it moves
+  the desk's bundle and unlock keys into the signer (enrolled edges keep their pins), then starts the reconciler, the
+  signer and the desk in that order. Until the reconciler's first map, leases name no bastion account and the desk
+  raises `identity_map_missing` per edge; bundles and revocations keep flowing. A single-node core needs no trustee
+  set (KeyClerk requires one only for high availability and the commit witness).
+- Upgrading a core needs one step at the broker. Keycloak 26.8.2 takes an admin API token only with the new
+  `kc-admin-api` scope, so KeyClerk's writer and reader and the setup client get it as a default scope; without it
+  they are refused with 401. Back up the broker's database, recreate the broker from the new image, then run
+  `realm.py upgrade` as the bootstrap admin (`podman compose --env-file deploy/secrets/core.env -f
+  deploy/core/compose.yaml run --rm --no-deps setup upgrade`), or add the scope to the three clients in the
+  admin console. The same step
+  removes offline tokens from an existing realm and lists the one protocol mapper type the setup client may now
+  create (the fleet page's); without it adding the fleet page fails with 403.
+- A person removed at the desk keeps their sign-in session at the broker until it runs out (8 hours at most); the
+  guides now say so and how to disable an account at once (operations, Remove a person).
+
+### Fixed
+- `agent/mutants.py` restores a stopped run's mutant only when the file still holds that exact mutant; an old record
+  no longer puts an old file over a newer one (it turned a rebased `agent.go` back into its version before edge
+  protocol 1.5), and stops with what to check instead.
+
+### Security
+- Edge protocol 1.5 in the agent (KeyClerk 0.28.0): its trusted time ratchets, so a boot clock frozen while the wall
+  clock is honest loses nothing and a wall clock set back gains nothing (#125); a lease's start is judged on the
+  earlier reading, so a wall clock set forward opens nothing early; after a reboot nothing is live until the desk's
+  sealed time answer arrives. The agent speaks edge protocol 1.6 with the core's KeyClerk 0.29.1; its conformance
+  vectors come from that tag.
+- The agent refuses a bundle whose `dropped` member (edge protocol 1.6: what the signer left out and why) is
+  malformed, null included, as KeyClerk's reference verifier does: at most 100 entries of {lease_id, why}, each
+  reason 1 to 4 texts of at most 200 characters. The vectors come from KeyClerk's signed v0.29.1 tag.
+- Go 1.27.4: the edge agent and the fleet service are built with it (CI, release build, the module files and the demo
+  image pinned by digest), so govulncheck no longer reports GO-2026-6859, the net/http header race in 1.27.3.
+- KeyClerk 0.29.1 at the core (advisory GHSA-w97c-fx4c-36wv): a phoned unlock binds only one of the person's enrolled
+  FIDO hardware keys, its type read from the key itself, never from the line's label. Before, the key named in an
+  unlock was free text. The agent reads a key the same way, and agrees with KeyClerk on all its fingerprint cases
+  (vectors at v0.29.1).
+- The broker is Keycloak 26.8.2 (image 26.8.2-3, pinned by digest), which fixes about 30 vulnerabilities in 26.8.1,
+  among them a stored cross-site scripting on the login page and an account takeover through a race in
+  authentication; image build 3 also carries the fixed JDK (Keycloak's Java4Shell advisory). The broker issues no
+  offline tokens any more: an offline token outlives every sign-out.
+- A spare's promotion statement now expires (edge protocol 1.6, KeyClerk 0.29.0): `relikey-agent promote` takes
+  only `kc-edge-site-v2`, whose `not_after` is after its `at` and at most a day later, and refuses one that has passed,
+  judged at the later of the node's clock and the newest signed time it holds. A statement found later can no longer
+  promote a node again; a 1.5 statement (`kc-edge-site-v1`) is refused as a promotion. Checked against KeyClerk's
+  reference and its own `site` conformance family.
+
 ## [0.3.0] - 2026-11-07
 
 ### Added

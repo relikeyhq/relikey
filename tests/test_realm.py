@@ -155,3 +155,79 @@ def test_upgrade_lists_the_mapper_types_on_an_existing_realm(realm, monkeypatch)
     up = src[src.index('sys.argv[1] == "upgrade"'):]
     up = up[:up.index("return 0")]
     assert all(s in up for s in ("admin_api_scope()", "mapper_types()", "no_offline_tokens()"))
+
+
+GOOD_IDP = {"issuer": "https://idp.vendor.example", "authorization_endpoint": "https://idp.vendor.example/auth",
+            "token_endpoint": "https://idp.vendor.example/token", "jwks_uri": "https://idp.vendor.example/keys"}
+
+
+class VendorBroker:
+    def __init__(self):
+        self.writes = []
+
+    def __call__(self, method, url, body=None, form=None, ok=(200, 201, 204), auth=True):
+        if method == "GET" and url.endswith("/authentication/flows"):
+            return 200, [{"alias": "relikey-vendor-deny"}, {"alias": "relikey-vendor-passkey"}]
+        self.writes.append((method, url, body))
+        return 201, None
+
+
+@pytest.mark.parametrize("issuer,meta,why", [
+    ("http://idp.vendor.example", GOOD_IDP, "issuer is an https URL"),
+    ("file:///etc/relikey", GOOD_IDP, "issuer is an https URL"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "jwks_uri": "http://idp.vendor.example/keys"}, "jwks_uri is not an https"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "token_endpoint": "http://idp.vendor.example/token"}, "token_endpoint"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "authorization_endpoint": None}, "authorization_endpoint"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "issuer": "https://other.example"}, "names issuer"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": "http://idp.vendor.example/logout"},
+     "end_session_endpoint is not an https"),
+    ("https://idp.vendor.example", {**GOOD_IDP, "end_session_endpoint": 7}, "end_session_endpoint is not an https"),
+])
+def test_a_vendor_provider_is_https_end_to_end_whatever_kc_url_says(realm, monkeypatch, issuer, meta, why):
+    """KC_URL points the setup at the broker; it never loosens what a vendor's provider must be (adversarial review 2026-11-30)."""
+    monkeypatch.setenv("KC_URL", "http://127.0.0.1:18080")
+    monkeypatch.delenv("RELIKEY_LAB_PLAIN_IDP", raising=False)
+    b = VendorBroker()
+    monkeypatch.setattr(realm, "req", b)
+    monkeypatch.setattr(realm, "discovery", lambda i: meta)
+    with pytest.raises(SystemExit, match=why):
+        realm.vendor_idp("acme", issuer, "relikey", "Acme", "s3cret")
+    assert not b.writes
+
+
+def test_a_good_vendor_provider_is_added_and_a_lab_says_plain_http_out_loud(realm, monkeypatch):
+    b = VendorBroker()
+    monkeypatch.setattr(realm, "req", b)
+    monkeypatch.setattr(realm, "VENDOR_DENY", "relikey-vendor-deny", raising=False)
+    monkeypatch.setattr(realm, "VENDOR_PASSKEY", "relikey-vendor-passkey", raising=False)
+    monkeypatch.setattr(realm, "discovery", lambda i: GOOD_IDP)
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    assert b.writes[0][2]["config"]["jwksUrl"] == "https://idp.vendor.example/keys"
+    plain = {k: v.replace("https://", "http://") for k, v in GOOD_IDP.items()}
+    monkeypatch.setattr(realm, "discovery", lambda i: plain)
+    with pytest.raises(SystemExit, match="issuer is an https URL"):
+        realm.vendor_idp("acme", "http://idp.vendor.example", "relikey", "Acme", "s3cret")
+    monkeypatch.setenv("RELIKEY_LAB_PLAIN_IDP", "1")
+    realm.vendor_idp("acme", "http://idp.vendor.example", "relikey", "Acme", "s3cret")
+    assert len(b.writes) == 2
+
+
+def test_sign_out_reaches_the_vendor_or_the_vendor_asks_again(realm, monkeypatch, capsys):
+    """KeyClerk #22: signing out of ReliKey must not leave the vendor's session for the next person at that browser."""
+    monkeypatch.delenv("RELIKEY_LAB_PLAIN_IDP", raising=False)
+    b = VendorBroker()
+    monkeypatch.setattr(realm, "req", b)
+    monkeypatch.setattr(realm, "VENDOR_DENY", "relikey-vendor-deny", raising=False)
+    monkeypatch.setattr(realm, "VENDOR_PASSKEY", "relikey-vendor-passkey", raising=False)
+    monkeypatch.setattr(realm, "discovery", lambda i: {**GOOD_IDP, "end_session_endpoint": "https://idp.vendor.example/logout"})
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    cfg = b.writes[-1][2]["config"]
+    assert cfg["logoutUrl"] == "https://idp.vendor.example/logout" and cfg["prompt"] == ""
+    assert cfg["sendIdTokenOnLogout"] == "true"
+    assert f"/realms/{realm.REALM}/broker/acme/endpoint/logout_response" in capsys.readouterr().out
+
+    monkeypatch.setattr(realm, "discovery", lambda i: GOOD_IDP)   # no end_session_endpoint (some providers have none)
+    realm.vendor_idp("acme", "https://idp.vendor.example", "relikey", "Acme", "s3cret")
+    cfg = b.writes[-1][2]["config"]
+    assert cfg["logoutUrl"] == "" and cfg["prompt"] == "login"
+    assert "prompt=login" in capsys.readouterr().out

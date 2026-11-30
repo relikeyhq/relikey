@@ -5,6 +5,8 @@ Their refusals say why and what completes the task, and stop before anything is 
 import ast
 import importlib.util
 import json
+import os
+import stat
 import sys
 import types
 from pathlib import Path
@@ -207,6 +209,77 @@ def test_site_keys_out_makes_the_set_from_an_installed_node(tmp_path, monkeypatc
     with pytest.raises(SystemExit) as refused:   # never into an existing directory: no older set mixed in
         mod.site_keys_main(["--out", str(out)])
     assert "exists" in str(refused.value.code) and "new directory" in str(refused.value.code)
+
+
+def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine(tmp_path, monkeypatch):
+    """A rootful engine (docker) writes front.key as the container's root, 0600 (spare walk, 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("unreadable\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self.name == "front.key":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    calls = []
+
+    head = "-----BEGIN " + "PRIVATE KEY-----"      # in two parts: a stand-in, not a key, for scanners too
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout=head + "\nnot a key\n", stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    out = tmp_path / "site"
+    assert mod.site_keys_main(["--out", str(out), "--engine", "docker"]) == 0
+    assert calls and calls[0][:3] == ["docker", "run", "--rm"] and calls[0][-2:] == ["cat", "/s/front.key"]
+    assert (out / "site.key").read_text(encoding="utf-8").startswith(head)
+    if os.name == "posix":                          # the set stays as secret as the key it copies
+        assert stat.S_IMODE(out.stat().st_mode) == 0o700
+        assert {stat.S_IMODE((out / f).stat().st_mode) for f in mod.SITE_FILES} == {0o600}
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="",
+                                                                                      stderr="permission denied"))
+    with pytest.raises(SystemExit) as refused:
+        mod.site_keys_main(["--out", str(tmp_path / "site2"), "--engine", "docker"])
+    msg = str(refused.value.code)
+    assert "permission denied" in msg and "--engine" in msg and "SELinux" in msg   # the engine's own reason first
+    assert not (tmp_path / "site2").exists()        # read before the directory is made: nothing to clear
+
+
+def test_site_keys_out_leaves_nothing_when_it_fails_half_way(tmp_path, monkeypatch):
+    """A set is whole or absent: a failure after the first file (a full disk) leaves no directory to clear and no half
+    key for --apply; the engine is one of the two, never any command (adversarial review 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("KEY\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    out = tmp_path / "site"
+    monkeypatch.setattr(mod, "site_host_key", lambda: (_ for _ in ()).throw(RuntimeError("no cryptography")))
+    with pytest.raises(RuntimeError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.undo()
+    mod = installer("edge", secrets, monkeypatch)
+    synced = []
+
+    def fsync(fd):
+        synced.append(fd)
+        if len(synced) == 2:
+            raise OSError(28, "No space left on device")
+    monkeypatch.setattr(mod.os, "fsync", fsync)
+    with pytest.raises(OSError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.setattr(mod.os, "fsync", lambda fd: None)
+    assert mod.site_keys_main(["--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == sorted(mod.SITE_FILES)
+    with pytest.raises(SystemExit):
+        mod.site_keys_main(["--out", str(tmp_path / "site3"), "--engine", "/tmp/any-command"])
+    assert not (tmp_path / "site3").exists()
 
 
 @pytest.mark.parametrize("args,why,nxt", [

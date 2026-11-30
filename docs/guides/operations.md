@@ -233,7 +233,9 @@ KeyClerk's reference; the takeover is walked once the core can enrol the spare.
    (see the issue on IPv6 support).
 4. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
    takes its reports.
-5. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address.
+5. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address, and with its old promotion
+   record removed (`activation.json` in the agent's state volume), so it needs a new promotion before it may enforce
+   again. A spare refuses enforce mode until its promotion is recorded.
 
 Promotion statements are `kc-edge-site-v2` (edge protocol 1.6, KeyClerk 0.29.0): a core on KeyClerk 0.28 makes
 `kc-edge-site-v1`, which this agent no longer accepts as a promotion: the core and the agent move to 0.29 in the

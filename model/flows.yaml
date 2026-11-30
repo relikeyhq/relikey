@@ -86,7 +86,7 @@ flows:
   - id: F-08
     from: agent
     to: facade
-    protocol: https
+    protocol: http                    # lldap's admin API serves plain HTTP (measured 2026-11-30); C-03 decides on TLS
     port: 17170
     purpose: Set and rotate lease credentials through the facade's admin API (lldap http_host on loopback; C-03).
       Never over the LDAP port the legacy system binds to (the model check refuses a shared port).
