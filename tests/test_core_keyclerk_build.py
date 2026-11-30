@@ -99,3 +99,24 @@ def test_opa_is_pinned_for_amd64_only(tmp_path, monkeypatch, engine):
     monkeypatch.setattr(mod.platform, "machine", lambda: "aarch64")
     with pytest.raises(SystemExit, match="linux/amd64 only"):
         mod.build_keyclerk("fake-engine", str(repo(tmp_path, BUILD_OK)), "v9.9.9", "img")
+
+
+def test_a_pinned_policy_missing_from_the_tree_is_refused(tmp_path, monkeypatch, engine):
+    """The expected set is ReliKey's pin, not the tree's records: a policy dropped with its record is still missed."""
+    mod = load()
+    monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
+    with pytest.raises(SystemExit, match="visits are missing from the tree"):
+        mod.build_keyclerk("fake-engine", str(repo(tmp_path, BUILD_OK)), "v9.9.9", "img", ("edge", "identity", "visits"))
+    assert "args" not in engine
+
+
+def test_local_export_attributes_are_refused(tmp_path, monkeypatch, engine):
+    """$GIT_DIR/info/attributes can make git archive drop or rewrite files of the signed tree."""
+    mod = load()
+    monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
+    src = repo(tmp_path, BUILD_OK)
+    (src / ".git" / "info").mkdir(exist_ok=True)
+    (src / ".git" / "info" / "attributes").write_text("keyclerk/policy/*.wasm.build export-ignore\n")
+    with pytest.raises(SystemExit, match="changes what git archive exports"):
+        mod.build_keyclerk("fake-engine", str(src), "v9.9.9", "img")
+    assert "args" not in engine
