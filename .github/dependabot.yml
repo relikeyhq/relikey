@@ -13,7 +13,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: gomod
-    directories: [/agent, /agent/tools, /agent/tools/sbom, /fleet]
+    directories: [/agent, /agent/tools, /agent/tools/sbom, /agent/updater, /fleet]
     schedule:
       interval: weekly
     groups:
