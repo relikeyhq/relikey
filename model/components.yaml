@@ -60,7 +60,7 @@ components:
     role: Governance engine. Decides who may reach what, until when, with whose second key; issues signed lease bundles.
     tier: core
     image: localhost/keyclerk        # built by install.py from the signed source tag (no registry image is published)
-    version: "0.30.0"               # 0.30.0 (9b3bd12 on GitHub, signed tag): edge protocol 1.7, the ceiling's unlock rules, node2 and the site key through the desk's changes; 0.29.1: a phoned unlock binds only an enrolled FIDO key (GHSA-w97c-fx4c-36wv)
+    version: "0.31.0"               # 0.31.0 (91bf4bf on GitHub, signed tag): the API contract takes node2, site_key and site_pin (keyclerk#29); 0.30.0 (9b3bd12 on GitHub, signed tag): edge protocol 1.7, the ceiling's unlock rules, node2 and the site key through the desk's changes; 0.29.1: a phoned unlock binds only an enrolled FIDO key (GHSA-w97c-fx4c-36wv)
     digest: null
     licence: EUPL-1.2               # relicensed from Apache-2.0 (KeyClerk going public, P2, 2026-10-24)
     zone: appliance

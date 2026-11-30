@@ -52,7 +52,7 @@ Early. The edge agent is built and heavily tested (conformance vectors, mutation
 stands up on rootless podman and on rootful docker. Full-stack lab runs on one box have proven passkey sign-in at the
 broker, an edge enrolled with the officer's and the edge's signatures, a lease applied on Warpgate, a recorded session,
 a revoke that cuts a held session, Warpgate's admin interface unreachable on the published port, and signed fleet
-reports over post-quantum hybrid TLS, with the core on Keycloak 26.8.2 and KeyClerk 0.30.0 and the edge on Warpgate
+reports over post-quantum hybrid TLS, with the core on Keycloak 26.8.2 and KeyClerk 0.31.0 and the edge on Warpgate
 0.30.4. Phoned unlock at the edge works where the officer's sealed ceiling names who may unlock what (edge protocol
 1.7), and refuses every unlock elsewhere. The fleet's enrolment by code and its officer anchor ceremony are built and
 tested, not yet walked on a deployed box. The decision records and model are the design of record. What is **not**
