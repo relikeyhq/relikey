@@ -386,7 +386,7 @@ func mustParse(t *testing.T, b []byte) map[string]any {
 	return v.(map[string]any)
 }
 
-// Red team 2026-11-30: a threshold counts keys, not keyids, and a rotation is judged by the key, not by its keyid.
+// adversarial review 2026-11-30: a threshold counts keys, not keyids, and a rotation is judged by the key, not by its keyid.
 func TestOneKeyUnderTwoKeyidsIsOneSigner(t *testing.T) {
 	r := newRepo(t)
 	root := r.rootFile()
