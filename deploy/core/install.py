@@ -236,6 +236,12 @@ def build_keyclerk(engine: str, src: str, ref: str, image: str, expect: tuple[st
                 sys.exit(f"KeyClerk {ref}: {', '.join(still)} not compiled to their records; refusing to build it")
             print(f"KeyClerk {ref}: {len(missing)} policies compiled from source and checked against their records")
         pol = tree / "keyclerk" / "policy"
+        if expect:   # the pin and the tag must name the same policies: a bump that adds one fails here, not at run time
+            recorded = sorted(r.name.removesuffix(".wasm.build") for r in pol.glob("*.wasm.build"))
+            if recorded != sorted(expect):
+                sys.exit(f"KeyClerk {ref} records the policies {', '.join(recorded)}; KEYCLERK_POLICIES names "
+                         f"{', '.join(sorted(expect))}. Update KEYCLERK_POLICIES with the pin (deploy/core/install.py), "
+                         "then run this installer again")
         absent = [n for n in expect if not (pol / f"{n}.wasm").exists()]
         if absent:
             sys.exit(f"KeyClerk {ref}: the policies {', '.join(absent)} are missing from the tree (KEYCLERK_POLICIES "

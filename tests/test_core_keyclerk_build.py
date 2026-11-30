@@ -105,7 +105,7 @@ def test_a_pinned_policy_missing_from_the_tree_is_refused(tmp_path, monkeypatch,
     """The expected set is ReliKey's pin, not the tree's records: a policy dropped with its record is still missed."""
     mod = load()
     monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
-    with pytest.raises(SystemExit, match="visits are missing from the tree"):
+    with pytest.raises(SystemExit, match="Update KEYCLERK_POLICIES"):   # the records no longer name visits
         mod.build_keyclerk("fake-engine", str(repo(tmp_path, BUILD_OK)), "v9.9.9", "img", ("edge", "identity", "visits"))
     assert "args" not in engine
 
@@ -119,4 +119,13 @@ def test_local_export_attributes_are_refused(tmp_path, monkeypatch, engine):
     (src / ".git" / "info" / "attributes").write_text("keyclerk/policy/*.wasm.build export-ignore\n")
     with pytest.raises(SystemExit, match="changes what git archive exports"):
         mod.build_keyclerk("fake-engine", str(src), "v9.9.9", "img")
+    assert "args" not in engine
+
+
+def test_the_pinned_policy_list_and_the_tags_records_must_agree(tmp_path, monkeypatch, engine):
+    """A pin bump whose tag adds a policy fails at install, not as a desk missing it (decision loop E6)."""
+    mod = load()
+    monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
+    with pytest.raises(SystemExit, match="Update KEYCLERK_POLICIES"):
+        mod.build_keyclerk("fake-engine", str(repo(tmp_path, BUILD_OK)), "v9.9.9", "img", ("identity",))
     assert "args" not in engine
