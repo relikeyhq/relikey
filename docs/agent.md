@@ -174,7 +174,8 @@ agent follows without a command after the approval:
 2. The officer starts the rotation at the desk with that key (same officer: see below) and hands the edge the statement;
    the edge co-signs it: `relikey-agent cosign -in rotation.json -out rotation.signed.json -key
    /var/lib/relikey/enrolment.next.key`, and the statement goes back to the desk.
-3. Stage both in `agent.json`: `"next_enrolment_key_file": "/var/lib/relikey/enrolment.next.key"`,
+3. Stage both in `agent.json` (on an installed edge with `python deploy/edge/install.py config set`, since the file
+   belongs to the agent's user): `"next_enrolment_key_file": "/var/lib/relikey/enrolment.next.key"`,
    `"rotation_statement_file": "/var/lib/relikey/rotation.signed.json"`, and restart the agent. At start it checks that
    the statement is a rotation of this edge to the staged key, co-signed with it, under the pinned officer key.
 4. The desk's security officer completes the rotation; from then on the desk refuses the old key with 401 and sends no

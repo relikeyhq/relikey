@@ -16,7 +16,7 @@ are in [troubleshooting](troubleshooting.md).
 canary gate (`-max-streak`, `-max-age` tune it). `status.html` is a page for the control room; it refreshes itself every
 15 seconds and the agent serves nothing, so you copy it out or serve it yourself.
 
-**Metrics and alerts.** The agent writes `metrics.prom` beside the status and, with `metrics_dir` set in `agent.json`,
+**Metrics and alerts.** The agent writes `metrics.prom` beside the status and, with `metrics_dir` set (`install.py config set metrics_dir=/path`),
 a copy for a collector. The metric names, the node_exporter recipe and seven alerting rules
 (`deploy/edge/relikey-agent.rules.yaml`: silent, unhealthy, bundle refused, action failed, cannot read Warpgate, pulls
 failing, ended) are on [the agent page](../agent.md#metrics). Alert at least on silence and refused bundles.
@@ -128,7 +128,8 @@ The desk starts it (KeyClerk's `rotate_edge`) and the agent follows. The steps, 
    `relikey-agent keygen -out <dir>/enrolment.next.key` (it prints the new key for the desk's officer).
 2. The officer starts the rotation at the desk with it; the edge co-signs the statement with
    `relikey-agent cosign -in rotation.json -out rotation.signed.json -key <dir>/enrolment.next.key`.
-3. Put `next_enrolment_key_file` and `rotation_statement_file` in `agent.json`, restart the agent, and let the desk's
+3. Stage both (`python deploy/edge/install.py config set next_enrolment_key_file=<the key> rotation_statement_file=<the
+   statement>`, paths inside the agent's container), restart the agent, and let the desk's
    security officer complete the rotation.
 4. With a fleet, an officer approves the handover on the fleet page.
 
@@ -149,8 +150,8 @@ The front's certificate is the file `deploy/secrets/front.crt` with its key `fro
   Whether `restart front` is enough on your engine is not measured here (the other services share the front's namespace);
   the `down` and `up -d` path from [the core's README](../../deploy/core/README.md#on-podman) is the documented one.
 - **What the edges need.** An edge that checks the desk by CA (`clerk.ca_file`) keeps working when the new certificate has
-  the same issuing CA. An edge that pins the certificate (`clerk.pin_sha256`) refuses the new one: edit the pin in its
-  `agent.json` and restart the agent. The installer prints the new pin. Fleet enrolment codes pin the CA, so a renewed
+  the same issuing CA. An edge that pins the certificate (`clerk.pin_sha256`) refuses the new one: set the new pin
+  (`python deploy/edge/install.py config set clerk.pin_sha256=<pin>`) and restart the agent. The installer prints the new pin. Fleet enrolment codes pin the CA, so a renewed
   leaf does not void them; a different CA does (re-run `python deploy/core/fleet_page.py --host <name>` and open new
   slots).
 - **The local CA.** The installer's local CA lasts ten years and its leaf 825 days. Re-running the installer keeps the
@@ -200,10 +201,13 @@ KeyClerk's reference; the takeover is walked once the core can enrol the spare.
    and `--site-keys <dir>`: it then shows people the same host key and certificate. Its enrolment key is its own.
 3. Enrol the spare's enrolment key at the desk as the edge's second node (KeyClerk: the officer's statement names two
    nodes), with the site's physical key on record as the edge's `site_key`. Do not add it to the fleet yet: the fleet
-   takes one key per edge (decision 0026 point 15). Pin the site key in the spare's `agent.json`:
-   `"pins": {..., "site_key": "<the site key's public half, 64 hex>"}`.
-4. Put the spare's agent in shadow mode (`"mode": "shadow"` in its `agent.json`) and start the pod without the site's
-   address: it pulls and verifies the edge's bundles and keeps its floors, and changes nothing in its Warpgate. A
+   takes one key per edge (decision 0026 point 15).
+4. On the spare, pin the site key and put the agent in shadow mode, then start the pod without the site's
+   address:
+
+       python deploy/edge/install.py config set mode=shadow pins.site_key=<the site key's public half, 64 hex>
+
+   It pulls and verifies the edge's bundles and keeps its floors, and changes nothing in its Warpgate. A
    spare kept switched off instead grants nothing at takeover until it reaches the desk once, so on a site that can be
    cut off, keep it warm.
 
@@ -218,7 +222,7 @@ KeyClerk's reference; the takeover is walked once the core can enrol the spare.
    not sign, one no newer than the last promotion, and one past its `not_after` (judged at the later of the spare's
    clock and the newest signed time it holds, so a clock set back does not help), each with the next step; the agent then reports a break-glass
    activation and the desk raises its incident.
-3. On the spare: set `"mode": "enforce"` in `agent.json`, give it the site's address, and restart the agent
+3. On the spare: `python deploy/edge/install.py config set mode=enforce`, give it the site's address, and restart the agent
    (`podman compose -f deploy/edge/compose.yaml up -d --force-recreate agent`). It applies the leases of the bundle it
    holds at its first tick and pulls a newer one when it reaches the desk.
    Announce the address so clients find the spare at once: for IPv4 a gratuitous ARP
