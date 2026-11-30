@@ -248,6 +248,39 @@ def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine
     assert not (tmp_path / "site2").exists()        # read before the directory is made: nothing to clear
 
 
+def test_site_keys_out_leaves_nothing_when_it_fails_half_way(tmp_path, monkeypatch):
+    """A set is whole or absent: a failure after the first file (a full disk) leaves no directory to clear and no half
+    key for --apply; the engine is one of the two, never any command (red team 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("KEY\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    out = tmp_path / "site"
+    monkeypatch.setattr(mod, "site_host_key", lambda: (_ for _ in ()).throw(RuntimeError("no cryptography")))
+    with pytest.raises(RuntimeError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.undo()
+    mod = installer("edge", secrets, monkeypatch)
+    synced = []
+
+    def fsync(fd):
+        synced.append(fd)
+        if len(synced) == 2:
+            raise OSError(28, "No space left on device")
+    monkeypatch.setattr(mod.os, "fsync", fsync)
+    with pytest.raises(OSError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.setattr(mod.os, "fsync", lambda fd: None)
+    assert mod.site_keys_main(["--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == sorted(mod.SITE_FILES)
+    with pytest.raises(SystemExit):
+        mod.site_keys_main(["--out", str(tmp_path / "site3"), "--engine", "/tmp/any-command"])
+    assert not (tmp_path / "site3").exists()
+
+
 @pytest.mark.parametrize("args,why,nxt", [
     (["site-keys", "--out", "{tmp}/site"], "no front certificate and key", "run this on an installed node"),
     (["site-keys", "--apply", "{tmp}/empty"], "missing", "site-keys --out DIR"),

@@ -37,10 +37,12 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -452,7 +454,8 @@ def site_keys_main(argv: list[str]) -> int:
     g.add_argument("--out", help="make the set here on the active node: a new site host key and the front's "
                                  "certificate and key (a directory that does not exist yet)")
     g.add_argument("--apply", help="put a set made with --out on this installed node")
-    a.add_argument("--engine", default="podman")
+    a.add_argument("--engine", default="podman", choices=("podman", "docker"),
+                   help="the engine this edge runs on: it is run as a command, so only these two")
     o = a.parse_args(argv)
     if o.out:
         d = Path(o.out)
@@ -462,12 +465,24 @@ def site_keys_main(argv: list[str]) -> int:
             sys.exit(f"{SECRETS}: no front certificate and key; run this on an installed node (the active one)")
         # everything is read before the directory exists, so a refusal leaves nothing to clear before the next try
         crt, key = (SECRETS / "front.crt").read_text(encoding="utf-8"), front_key(o.engine)
-        d.mkdir(mode=0o700, parents=True)
         pem, fp = site_host_key()
-        for name, text in (("host-ed25519", pem), ("site.crt", crt), ("site.key", key)):
-            fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
+        # The set is written whole into a directory of its own (0700, a name nobody chose) and renamed into place, so a
+        # failure half-way (a full disk) leaves no directory and --apply never meets half a key.
+        d.parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=f".{d.name}.", dir=d.parent))
+        try:
+            for name, text in (("host-ed25519", pem), ("site.crt", crt), ("site.key", key)):
+                fd = os.open(tmp / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(text)
+                    f.flush()
+                    os.fsync(f.fileno())
+            if d.exists():
+                sys.exit(f"--out {d}: appeared while the set was made; give a new directory")
+            os.rename(tmp, d)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
         print(f"site keys in {d} (secret: keep it as the enrolment key is kept). The site's SSH host key is {fp}.\n"
               f"then: install.py site-keys --apply {d} on this node (clients see the host key change this once), and "
               f"--site-keys {d} when installing the spare")
