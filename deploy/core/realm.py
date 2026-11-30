@@ -521,20 +521,43 @@ def vendor_flows() -> None:
             {**ra, "enabled": True, "defaultAction": True})    # every new person registers a passkey
 
 
+PLAIN_IDP = "RELIKEY_LAB_PLAIN_IDP"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):   # a redirect could leave https; the issuer serves its own discovery document
+        return None
+
+
+def discovery(issuer: str) -> dict:
+    """The provider's discovery document, from the issuer itself: no redirect is followed, at most 1 MiB is read."""
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(issuer + "/.well-known/openid-configuration", timeout=30) as r:
+            return json.loads(r.read(1 << 20))
+    except (urllib.error.URLError, ValueError) as e:
+        raise SystemExit(f"realm setup: the vendor's discovery document could not be read from {issuer}: {e}") from None
+
+
 def vendor_idp(alias: str, issuer: str, client: str, display: str, secret: str) -> None:
     """A vendor's OpenID provider. Endpoints come from its discovery document over https; tokens are checked against its
     published keys; PKCE; nothing is imported or stored from it."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", alias):
         raise SystemExit("realm setup: a vendor alias is lower-case letters, digits and dashes")
     issuer = issuer.rstrip("/")
-    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?", issuer) and not os.environ.get("KC_URL"):
+    lab = os.environ.get(PLAIN_IDP) == "1"   # said out loud for a lab's plain-http provider; never implied by KC_URL
+    scheme = "https?" if lab else "https"
+    if not re.fullmatch(scheme + r"://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?", issuer):
         raise SystemExit("realm setup: the vendor's issuer is an https URL")
     if not secret:
         raise SystemExit("realm setup: the vendor client's secret comes on stdin")
-    with urllib.request.urlopen(issuer + "/.well-known/openid-configuration", timeout=30) as r:
-        meta = json.loads(r.read())
-    if meta.get("issuer", "").rstrip("/") != issuer:
+    meta = discovery(issuer)
+    if not isinstance(meta, dict) or str(meta.get("issuer", "")).rstrip("/") != issuer:
         raise SystemExit(f"realm setup: the discovery document names issuer {meta.get('issuer')!r}, not {issuer!r}")
+    for member in ("authorization_endpoint", "token_endpoint", "jwks_uri"):   # the broker fetches keys and tokens there
+        u = urllib.parse.urlsplit(meta.get(member) if isinstance(meta.get(member), str) else "")
+        if u.scheme not in (("https", "http") if lab else ("https",)) or not u.hostname or u.username or u.password:
+            raise SystemExit(f"realm setup: the discovery document's {member} is not an https URL: a provider whose keys "
+                             f"or tokens travel in plain text is not added")
     have = {f["alias"] for f in req("GET", f"{R}/authentication/flows")[1]}
     if not {VENDOR_DENY, VENDOR_PASSKEY} <= have:   # made by the full setup (login flows need the bootstrap admin)
         raise SystemExit("realm setup: the vendor sign-in flows are missing: run `realm.py vendor-flows` as the bootstrap "
