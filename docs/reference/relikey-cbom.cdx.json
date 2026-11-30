@@ -566,7 +566,7 @@
     },
     {
      "name": "relikey:policy",
-     "value": "visible"
+     "value": "required"
     }
    ]
   },

@@ -241,7 +241,7 @@ def check() -> tuple[list[str], list[str]]:
                     if DEPLOYMENT_NAMES.search(line):
                         errors.append(f"{path.relative_to(ROOT)}:{n}: names a deployment; ReliKey names none "
                                       f"(decision 0001). Move it to the deployment's own configuration")
-    e2, w2 = check_crypto(components, flow_ids)
+    e2, w2 = check_crypto(components, flow_ids, {f.get("id"): f.get("protocol") for f in flows})
     return errors + e2 + check_compose_pins(components), warnings + w2
 
 
@@ -288,7 +288,10 @@ KEX = {"hybrid", "classical", "conditional", "none", "n/a", "unverified"}
 POLICY = {"required", "visible", "record"}
 
 
-def check_crypto(components: dict, flow_ids: set) -> tuple[list[str], list[str]]:
+TLS_PROTOCOLS = {"https", "ldaps"}
+
+
+def check_crypto(components: dict, flow_ids: set, protocols: dict | None = None) -> tuple[list[str], list[str]]:
     """Decision 0022 A2: every link has a crypto entry, every claim is tied to the pinned version it was checked for."""
     errors: list[str] = []
     warnings: list[str] = []
@@ -306,6 +309,11 @@ def check_crypto(components: dict, flow_ids: set) -> tuple[list[str], list[str]]
         if ln.get("policy") == "required" and ln.get("kex") in ("conditional", "unverified", "classical"):
             errors.append(f"crypto.yaml {fid}: a required link must be hybrid (or loopback with none); it says "
                           f"{ln.get('kex')!r}. Prove the hybrid or make the link visible")
+        proto = (protocols or {}).get(fid)
+        named = set(proto) if isinstance(proto, list) else {proto}
+        if ln.get("kex") == "none" and named & TLS_PROTOCOLS:
+            errors.append(f"crypto.yaml {fid}: kex none, but flows.yaml names {proto} for it: a link without TLS is "
+                          f"not https or ldaps. Make the flow's protocol what the link serves, or prove its key exchange")
         if ln.get("kex") == "unverified":
             warnings.append(f"crypto.yaml {fid}: key exchange unverified; the full-stack crypto probe settles it")
     for cid, c in crypto.get("components", {}).items():

@@ -193,3 +193,18 @@ def test_a_deployed_tag_of_another_release_is_refused(patched):
     patched("components.yaml", lambda d: _component(d, "mirror").update(version="v2.1.21"))
     errors, _ = cm.check()
     assert any("deploy/core/compose.yaml mirror" in e and "same release" in e for e in errors)
+
+
+def test_a_link_without_tls_is_never_named_https():
+    """A crypto entry with kex none contradicts a flow named https or ldaps (F-08, 2026-11-30 adversarial review)."""
+    flows = cm.load("flows.yaml")["flows"]
+    ids = {f["id"] for f in flows}
+    protocols = {f["id"]: f.get("protocol") for f in flows}
+    errors, _ = cm.check_crypto({}, ids, protocols)
+    assert not [e for e in errors if "kex none, but flows.yaml" in e]
+    protocols["F-08"] = "https"
+    errors, _ = cm.check_crypto({}, ids, protocols)
+    assert [e for e in errors if e.startswith("crypto.yaml F-08: kex none, but flows.yaml names https")]
+    protocols["F-08"] = ["http", "ldaps"]
+    errors, _ = cm.check_crypto({}, ids, protocols)
+    assert [e for e in errors if "F-08: kex none" in e]
