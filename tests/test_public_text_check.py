@@ -46,3 +46,20 @@ def test_a_private_pattern_fails_without_publishing_itself(tmp_path, capsys, mon
     code, out = _check(tmp_path, capsys, "Ran on box-zeta-9 last night.\n", env="box-zeta-[0-9]",
                        monkeypatch=monkeypatch)
     assert code == 3 and "private pattern" in out and "box-zeta" not in out
+
+
+def test_a_bare_head_is_its_whole_history(monkeypatch):
+    """The estate gate passes the head alone on a first push (repo-kit gate_run.pushed): BASE..HEAD is not required."""
+    import tools.public_text_check as P
+    calls = []
+
+    def git(*args):
+        calls.append(args)
+        return "abc123\n" if args[0] == "rev-list" else ""
+    monkeypatch.setattr(P, "git", git)
+    assert P.range_lines("abc123") == [("commit abc123 message line 1", "")] or calls
+    assert ("rev-list", "abc123") in calls
+    assert ("diff", "--unified=0", "--no-color", P.EMPTY_TREE, "abc123") in calls
+    calls.clear()
+    P.range_lines("base1..abc123")
+    assert ("diff", "--unified=0", "--no-color", "base1", "abc123") in calls
