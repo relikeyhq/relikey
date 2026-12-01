@@ -21,6 +21,7 @@ import (
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 
+	"relikey/agent/internal/flock"
 	"relikey/agent/internal/tuf"
 )
 
@@ -293,5 +294,50 @@ func TestANewerInstalledRootWinsOverTheCache(t *testing.T) {
 	}
 	if string(got) != string(root2) {
 		t.Fatal("the cached root 1 was taken over the installed root 2")
+	}
+}
+
+func TestASecondFetcherLeaves(t *testing.T) {
+	v, _, c, _ := setup(t)
+	v.release(1, map[string][2]string{"relikey-0.5.0-compose.json": {"compose", `{"version":"0.5.0"}`}})
+	if err := os.MkdirAll(c.CacheDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held, err := flock.Lock(filepath.Join(c.CacheDir, "fetch.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Refresh(c); err == nil || !strings.Contains(err.Error(), "another relikey-fetch run") {
+		t.Fatalf("a second fetcher ran: %v", err)
+	}
+	held()
+	if _, err := Refresh(c); err != nil {
+		t.Fatalf("after the first fetcher ended: %v", err)
+	}
+}
+
+func TestTheSwapWaitsForTheSpoolsLock(t *testing.T) {
+	v, _, c, _ := setup(t)
+	v.release(1, map[string][2]string{"relikey-0.5.0-compose.json": {"compose", `{"version":"0.5.0"}`}})
+	if err := os.MkdirAll(filepath.Dir(c.SpoolDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held, err := flock.Lock(c.SpoolDir + ".lock") // the privileged unit reading
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := Refresh(c); done <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("the fetcher swapped the spool while the unit held its lock (%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	held()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(c.SpoolDir, "targets.json")); err != nil {
+		t.Fatal(err)
 	}
 }

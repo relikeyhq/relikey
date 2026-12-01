@@ -224,3 +224,16 @@ func VerifyWithin(l Limits, trustedRoot []byte, prior State, set Set, now time.T
 	out.State = State{Timestamp: ts.version, Snapshot: sn.version, Targets: tg.version, SnapshotMeta: newMeta}
 	return out, nil
 }
+
+// RootVersion reads a root the edge was installed with (decision 0029 point 11): it must parse and carry its own
+// root threshold's signatures. Its hash was pinned by the installer; this only reads the version to start from.
+func RootVersion(b []byte) (int64, error) {
+	r, err := openRoot(b)
+	if err != nil {
+		return 0, err
+	}
+	if err := r.signedBy(r.env, RoleRoot); err != nil {
+		return 0, fmt.Errorf("root %d by its own keys: %w", r.env.version, err)
+	}
+	return r.env.version, nil
+}
