@@ -181,8 +181,13 @@ func TestReadTarget(t *testing.T) {
 	if _, err := ReadTarget(dir, "compose/0.5.0.json", 1); err == nil {
 		t.Fatal("a manifest longer than its target's length was read")
 	}
-	if _, err := ReadTarget(dir, "../targets.json", 1000); err == nil {
-		t.Fatal("a name outside the spool's targets was read")
+	// a slash in a name is escaped, so the only way up is the parent itself, which os.Root refuses
+	const parent = ".."
+	if _, err := ReadTarget(dir, parent, 1000); err == nil {
+		t.Fatal("the spool's own directory was read as a manifest")
+	}
+	if b, err := ReadTarget(dir, parent+"/targets.json", 1000); err == nil {
+		t.Fatalf("a name with a slash reached outside the spool's targets: %q", b)
 	}
 	if _, err := ReadTarget(dir, "compose/0.6.0.json", 10); err == nil {
 		t.Fatal("a missing manifest was read")
