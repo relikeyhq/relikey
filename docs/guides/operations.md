@@ -174,6 +174,24 @@ updates the roles, targets, bindings and pinned host keys in the file and rewrit
 it does not remove a target or role that you took out of the file; remove it in Warpgate's own interface. Bind each role
 only to the targets its leases name: the agent refuses to assign a role that reaches a target the lease does not name.
 
+## Long memberships and bound sign-ins (edge protocol 1.8 and 1.9)
+The edge officer sets both in the edge's ceiling, with KeyClerk's `edge_cli ceiling`, then seals and sets it as in
+the install guide's step 6. Every edge's agent must speak the protocol first (ReliKey 0.5.x on KeyClerk 0.32.0): an
+older agent refuses such a ceiling, and with it every lease.
+- **Rolling leases** (`--rolling`): a membership longer than `max_lease_hours` reaches the edge one window at a time
+  instead of being dropped. Each renewal moves the bastion's grant to the new window's end and keeps open sessions
+  (the Warpgate adapter declares `extends_grants`). An edge cut off from the desk keeps a lease to its window's end,
+  at least half the window: choose `--max-lease-hours` as the longest cut-off the site must ride out. A window that
+  ends without a renewal ends the lease and its sessions.
+- **Bindings** (`--bind-user ANCHOR=NAME`, `--bind-key ANCHOR=FINGERPRINT`): the edge refuses a lease for that person
+  with another bastion username, or with a person key that is not bound. Get a key's fingerprint with
+  `edge_cli fingerprint` and compare it with the person, by phone or in person, before you bind it. A refused lease
+  shows in the agent's drift as outside the edge's ceiling.
+- **Two nodes:** the desk names the active node in each bundle. A node it does not name takes no new lease, keeps what
+  it applied until that ends, and reports `standby`; its drift says which node the desk records as active. To take a
+  node out alone (for repair, or when it is no longer trusted), end that node at the desk (`end_edge_node`): it stops
+  and wipes, and the other node and the leases stay.
+
 ## Add or remove an edge
 - **Add:** `add_edge.py` on the core, then the edge's installer, enrolment and `targets.py`: the install guide's steps
   [2 to 5](install.md#2-register-the-edge-at-the-broker).
