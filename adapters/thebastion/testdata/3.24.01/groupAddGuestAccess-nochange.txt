@@ -1,0 +1,17 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> add access to one server of a group to an account
+--------------------------------------------------------------------------------
+
+
+~ Account rktest8 already had access to root@10.9.7.7:22 through rkgrp2
+~ 
+~ You can view rktest8's guest accesses to rkgrp2 with the following command:
+~ fix-my-config-please-missing-bastion-name --osh groupListGuestAccesses --account rktest8 --group rkgrp2
+~ The requested access to add was already granted
+
+JSON_OUTPUT={"error_code":"OK_NO_CHANGE","value":null,"error_message":"The requested access to add was already granted","command":"groupAddGuestAccess"}
+-------------------------------------------------------</groupAddGuestAccess>---

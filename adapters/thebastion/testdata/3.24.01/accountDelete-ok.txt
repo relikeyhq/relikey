@@ -1,0 +1,22 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> delete an existing bastion account
+--------------------------------------------------------------------------------
+~ [#] Hint: account rktest1 is currently ACTIVE (i.e. not disabled), think twice before removing it!
+~  
+~ Backing up home directory...
+*** Removing account 'rktest1' from its sudoers shard
+`-> ... removing rktest1 from osh-accounts-shard-31
+`-> [[32m OK [0m]
+~ Backup done
+~ Removing 'rktest1' group membership from 'keyreader' user
+~ Deleting system user 'rktest1'...
+~ Deleting group rktest1-tty...
+
+~ Account rktest1 has been deleted
+
+JSON_OUTPUT={"error_message":"Account rktest1 has been deleted","error_code":"OK","command":"accountDelete","value":{"account":"rktest1","errors":0,"ttygroup":"rktest1-tty","operation":"deleted"}}
+-------------------------------------------------------------</accountDelete>---

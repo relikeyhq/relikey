@@ -1,0 +1,20 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> add access to one server of a group to an account
+--------------------------------------------------------------------------------
+
+
+~ Account rktest8 has now access to the group key of rkgrp2, but does NOT
+~ automatically inherits access to any of the group's servers, only to root@10.9.7.7:22,
+~ and any other(s) rkgrp2 group server(s) previously granted to rktest8.
+~ This access will expire in 01:00:00 (Thu 2026-12-03 21:23:30 UTC)
+~ 
+~ You can view rktest8's guest accesses to rkgrp2 with the following command:
+~ fix-my-config-please-missing-bastion-name --osh groupListGuestAccesses --account rktest8 --group rkgrp2
+~ Access to root@10.9.7.7:22 successfully added (expires in 01:00:00 (Thu 2026-12-03 21:23:30 UTC))
+
+JSON_OUTPUT={"error_message":"Access to root@10.9.7.7:22 successfully added (expires in 01:00:00 (Thu 2026-12-03 21:23:30 UTC))","error_code":"OK","command":"groupAddGuestAccess","value":null}
+-------------------------------------------------------</groupAddGuestAccess>---

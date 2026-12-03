@@ -1,0 +1,21 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> your past sessions list
+--------------------------------------------------------------------------------
+~ The list of your 5 past sessions follows:
+~  
+f7113d5bea6f [2026/12/03@19:52:53 - 2026/12/03@19:52:54 (          0.0)] type osh-accountModify from 172.17.0.1:33738(172.17.0.1) via rkadmin@172.17.0.2:22 returned 0 params --account rktest1 --mfa-totp-required no
+2230319d3992 [2026/12/03@19:52:55 - 2026/12/03@19:52:55 (          0.0)] type osh-accountFreeze from 172.17.0.1:33746(172.17.0.1) via rkadmin@172.17.0.2:22 returned 0 params --account rktest1 --reason probe
+670bfe74dc18 [2026/12/03@19:52:56 - 2026/12/03@19:52:56 (          0.0)] type osh-accountInfo from 172.17.0.1:33756(172.17.0.1) via rkadmin@172.17.0.2:22 returned 0 params --account rktest1
+dbd559c4b1c3 [2026/12/03@19:52:57 - 2026/12/03@19:52:57 (          0.0)] type osh-accountUnfreeze from 172.17.0.1:33766(172.17.0.1) via rkadmin@172.17.0.2:22 returned 0 params --account rktest1
+fff7bd772675 [2026/12/03@19:52:58 - ????/??/??@??:??:?? (          -.-)] type osh-selfListSessions from 172.17.0.1:33782(172.17.0.1) via rkadmin@172.17.0.2:22 returned null params --limit 5 --detailed
+~ 
+~ Results limited to 5, but there might be more matching the given criteria,
+~ you might want to re-run with a higher limit, or with stricter criteria,
+~ check the --help of this command for more information.
+
+JSON_OUTPUT={"error_code":"OK","value":[{"from":{"ip":"172.17.0.1","port":"33738","host":"172.17.0.1"},"timestamp_started":1796327573.95273,"returned":"0","timestamp_ended":1796327574.37432,"allowed":1,"proxy":{"host":null,"ip":null,"port":null},"plugin":"accountModify","via":{"user":"rkadmin","port":"22","ip":"172.17.0.2"},"type":"osh","params":"--account rktest1 --mfa-totp-required no","to":{"host":null,"ip":null,"port":null},"id":"f7113d5bea6f"},{"timestamp_ended":1796327575.45789,"returned":"0","allowed":1,"proxy":{"port":null,"ip":null,"host":null},"type":"osh","plugin":"accountFreeze","via":{"ip":"172.17.0.2","port":"22","user":"rkadmin"},"to":{"host":null,"port":null,"ip":null},"params":"--account rktest1 --reason probe","id":"2230319d3992","from":{"host":"172.17.0.1","ip":"172.17.0.1","port":"33746"},"timestamp_started":1796327575.04324},{"id":"670bfe74dc18","via":{"user":"rkadmin","port":"22","ip":"172.17.0.2"},"plugin":"accountInfo","type":"osh","to":{"ip":null,"port":null,"host":null},"params":"--account rktest1","allowed":1,"proxy":{"host":null,"ip":null,"port":null},"timestamp_ended":1796327576.19945,"returned":"0","from":{"host":"172.17.0.1","ip":"172.17.0.1","port":"33756"},"timestamp_started":1796327576.03721},{"returned":"0","timestamp_ended":1796327577.61606,"proxy":{"host":null,"port":null,"ip":null},"allowed":1,"params":"--account rktest1","to":{"host":null,"ip":null,"port":null},"type":"osh","plugin":"accountUnfreeze","via":{"user":"rkadmin","ip":"172.17.0.2","port":"22"},"id":"dbd559c4b1c3","timestamp_started":1796327577.28003,"from":{"port":"33766","ip":"172.17.0.1","host":"172.17.0.1"}},{"timestamp_ended":0,"returned":null,"proxy":{"ip":null,"port":null,"host":null},"allowed":1,"to":{"host":null,"ip":null,"port":null},"params":"--limit 5 --detailed","via":{"user":"rkadmin","ip":"172.17.0.2","port":"22"},"plugin":"selfListSessions","type":"osh","id":"fff7bd772675","from":{"host":"172.17.0.1","port":"33782","ip":"172.17.0.1"},"timestamp_started":1796327578.24363}],"command":"selfListSessions","error_message":"OK"}
+----------------------------------------------------------</selfListSessions>---

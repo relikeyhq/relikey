@@ -1,0 +1,18 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> access list of a bastion account
+--------------------------------------------------------------------------------
+~ This account has access to the following servers:
+~  
+~       IP PORT USER           ACCESS-BY ADDED-BY   ADDED-AT                                EXPIRY?
+~ -------- ---- ---- ------------------- -------- ---------- --------------------------------------
+~ 10.9.8.8   22 root rkgrp(group-member)  rkadmin 2026-12-03 00:59:54 (Thu 2026-12-03 20:52:39 UTC)
+~ 10.9.8.9    *    * rkgrp(group-member)  rkadmin 2026-12-03                                      -
+~ 
+~ 2 accesses listed
+
+JSON_OUTPUT={"command":"accountListAccesses","error_code":"OK","error_message":"OK","value":[{"group":"rkgrp","type":"group-member","acl":[{"proxyPort":null,"userComment":null,"proxyUser":null,"expiry":1796331159,"port":"22","addedDate":"2026-12-03 19:52:39","proxyIp":null,"forceKey":null,"reverseDns":null,"ip":"10.9.8.8","user":"root","forcePassword":null,"comment":null,"addedBy":"rkadmin"},{"port":null,"expiry":null,"proxyUser":null,"userComment":null,"proxyPort":null,"proxyIp":null,"addedDate":"2026-12-03 19:52:40","user":null,"forcePassword":null,"reverseDns":null,"ip":"10.9.8.9","forceKey":null,"addedBy":"rkadmin","comment":null}]}]}
+-------------------------------------------------------</accountListAccesses>---

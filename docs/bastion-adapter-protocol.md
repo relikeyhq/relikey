@@ -69,3 +69,5 @@ whose credentials cannot be read counts as unreadable, never as holding none.
 - `agent/internal/bastion/remote`: the agent's side.
 - `agent/internal/bastion/remote/remotetest`: a server in front of any adapter built into the agent. The agent's tests
   run a lease through it against the fake Warpgate.
+- `adapters/thebastion`: The Bastion's adapter (decision 0035), the first out-of-process one; its README lists how each
+  operation maps and which it cannot fully meet.

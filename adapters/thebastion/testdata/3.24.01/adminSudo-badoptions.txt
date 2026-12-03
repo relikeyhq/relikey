@@ -1,0 +1,29 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+[33m~ [#] WARN : I couldn't parse some of your options before the '--' delimiter, things are probably about to go very wrong[0m
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> launching a bastion command or connection, impersonating another user
+--------------------------------------------------------------------------------
+~ Impersonate another user
+~ 
+~ Usage: --osh adminSudo -- --sudo-as ACCOUNT <--sudo-cmd PLUGIN -- [PLUGIN specific options...]>
+~ 
+~   --sudo-as ACCOUNT  Specify which bastion account we want to impersonate
+~   --sudo-cmd PLUGIN  --osh command we want to launch as the user (see --osh help)
+~ 
+~ Example::
+~ 
+~   --osh adminSudo -- --sudo-as user12 --sudo-cmd info -- --name somebodyelse
+~ 
+~ Don't forget the double-double-dash as seen in the example above: one after the plugin name,
+~ and another one to separate adminSudo options from the options of the plugin to be called.
+~ 
+~ [!] Error parsing options: Unknown option: account
+~ [!] , Unknown option: osh
+~ [!] , Unknown option: detailed
+~ [!] , Unknown option: limit
+
+JSON_OUTPUT={"value":null,"error_message":"Error parsing options: Unknown option: account\n, Unknown option: osh\n, Unknown option: detailed\n, Unknown option: limit\n","error_code":"ERR_BAD_OPTIONS","command":"adminSudo"}
+-----------------------------------------------------------------</adminSudo>---

@@ -1,0 +1,18 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> access list of a bastion account
+--------------------------------------------------------------------------------
+~ This account has access to the following servers:
+~  
+~        IP PORT USER ACCESS-BY ADDED-BY   ADDED-AT                                EXPIRY?         COMMENT
+~ --------- ---- ---- --------- -------- ---------- -------------------------------------- ---------------
+~  10.9.9.9   22 root  personal  rkadmin 2026-12-03                                      - permanent probe
+~ 10.9.9.10   22 root  personal  rkadmin 2026-12-03 00:01:58 (Thu 2026-12-03 19:51:48 UTC)               -
+~ 
+~ 2 accesses listed
+
+JSON_OUTPUT={"command":"accountListAccesses","error_message":"OK","error_code":"OK","value":[{"acl":[{"expiry":null,"port":"22","userComment":"permanent probe","proxyUser":null,"proxyPort":null,"addedBy":"rkadmin","comment":null,"forceKey":null,"addedDate":"2026-12-03 19:49:47","user":"root","forcePassword":null,"proxyIp":null,"ip":"10.9.9.9","reverseDns":null},{"user":"root","forcePassword":null,"reverseDns":null,"proxyIp":null,"ip":"10.9.9.10","expiry":1796327508,"port":"22","userComment":null,"proxyUser":null,"comment":null,"forceKey":null,"proxyPort":null,"addedBy":"rkadmin","addedDate":"2026-12-03 19:49:48"}],"type":"personal"}]}
+-------------------------------------------------------</accountListAccesses>---

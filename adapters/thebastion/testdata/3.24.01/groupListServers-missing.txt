@@ -1,0 +1,13 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> list of servers pertaining to the group
+--------------------------------------------------------------------------------
+~ 
+~ [!] The bastion group 'nosuchgrp' doesn't exist.
+~ [!] You may use groupList --all to see all existing groups.
+
+JSON_OUTPUT={"value":null,"command":"groupListServers","error_code":"KO_GROUP_NOT_FOUND","error_message":"The bastion group 'nosuchgrp' doesn't exist.\nYou may use groupList --all to see all existing groups."}
+----------------------------------------------------------</groupListServers>---

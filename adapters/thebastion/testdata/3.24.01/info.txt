@@ -1,0 +1,48 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> information
+--------------------------------------------------------------------------------
+~ You are rktest8
+~ 
+~ Your alias to connect to this bastion is:
+~ alias fix-my-config-please-missing-bastion-name='ssh rktest8@c1682703c724 -t -- '
+~ 
+~ Multi-Factor Authentication (MFA) on your account:
+~ - Additional password authentication is not required
+~ - Additional password authentication bypass is disabled
+~ - Additional password authentication is disabled
+~ - Additional TOTP authentication is not required
+~ - Additional TOTP authentication bypass is disabled
+~ - Additional TOTP authentication is disabled
+~ 
+~ I am c1682703c724, aka fix-my-config-please-missing-bastion-name
+~ I have 3 registered accounts and 0 groups
+~ I am a MASTER, which means I accept modifications
+~ The networks I'm able to connect you to on the egress side are: all
+~ The networks that are explicitly forbidden on the egress side are: none
+~ My egress connection IP to remote servers is 172.17.0.2
+~ ...don't forget to whitelist me in your firewalls!
+~ 
+~ The following policy applies on this bastion:
+~ - The interactive mode (-i) is ENABLED
+~ - The support of mosh is DISABLED
+~ - Account expiration is DISABLED
+~ - Keyboard input idle time for session locking is DISABLED
+~ - Keyboard input idle time for session killing is DISABLED
+~ - The forced "from" prepend on ingress keys is DISABLED
+~ - The following algorithms are allowed for ingress SSH keys: rsa, ecdsa, ed25519
+~ - The RSA key size for ingress SSH keys must be between 2048 and 8192 bits
+~ - The following algorithms are allowed for egress SSH keys: rsa, ecdsa, ed25519
+~ - The RSA key size for egress SSH keys must be between 2048 and 8192 bits
+~ - The Multi-Factor Authentication (MFA) policy is ENABLED
+~ - The PIV-enforced ingress keys policy is DISABLED
+~ 
+~ Here is your excuse for anything not working today:
+~ BOFH excuse #369:
+~ Virus transmitted from computer to sysadmins.
+
+JSON_OUTPUT={"error_code":"OK","error_message":"OK","value":{"account":"rktest8","egress_ssh_key_algorithms":["rsa","ecdsa","ed25519"],"slave_mode":0,"mfa_totp_required":0,"egress_rsa_min_size":"2048","hostname":"c1682703c724","allowed_networks_list":[],"mfa_password_configured":0,"bastion_alias_command":"ssh rktest8@c1682703c724 -t -- ","forbidden_networks_list":[],"registered_groups":0,"fortune":"BOFH excuse #369:\nVirus transmitted from computer to sysadmins.","mfa_totp_configured":0,"mfa_password_required":0,"egress_rsa_max_size":"8192","ingress_rsa_min_size":"2048","interactive_mode_allowed":1,"ingress_ssh_key_algorithms":["rsa","ecdsa","ed25519"],"bastion_name":"fix-my-config-please-missing-bastion-name","mosh_allowed":0,"mfa_totp_bypass":0,"mfa_password_bypass":0,"ingress_keys_from_ip_list":[],"ingress_rsa_max_size":"8192","account_expiration_days":"0","idle_lock_timeout":"0","registered_accounts":3,"egress_ip_list":["172.17.0.2"],"idle_kill_timeout":"0"},"command":"info"}
+----------------------------------------------------------------------</info>---

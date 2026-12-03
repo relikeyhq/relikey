@@ -1,0 +1,15 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> public bastion key of an account
+--------------------------------------------------------------------------------
+
+~ fingerprint: SHA256:ksyUQ2dsRRltWoKgjGDnXmmLqyaxCDowl0Y8kkes77Q (ED25519-256) [ID = 1]
+~ keyline follows, please copy the *whole* line:
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILK2gsWj5C7u7U3nwSKbYgVoY/P2sE/LLeSTncwiA0Ws rktest1
+~  
+
+JSON_OUTPUT={"error_code":"OK","error_message":"OK","command":"accountListIngressKeys","value":{"keys":[{"fingerprint":"SHA256:ksyUQ2dsRRltWoKgjGDnXmmLqyaxCDowl0Y8kkes77Q","comment":"rktest1","family":"ED25519","prefix":"","line":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILK2gsWj5C7u7U3nwSKbYgVoY/P2sE/LLeSTncwiA0Ws rktest1","mtime":null,"typecode":"ssh-ed25519","id":1,"size":256,"from_list":[],"validity":"OK","base64":"AAAAC3NzaC1lZDI1NTE5AAAAILK2gsWj5C7u7U3nwSKbYgVoY/P2sE/LLeSTncwiA0Ws"}],"account":"rktest1"}}
+----------------------------------------------------</accountListIngressKeys>---

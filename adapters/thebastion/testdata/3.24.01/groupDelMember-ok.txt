@@ -1,0 +1,13 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> revoke an account as member of a group
+--------------------------------------------------------------------------------
+
+
+~ Successfully removed <allowkeeper file>
+
+JSON_OUTPUT={"command":"groupDelMember","value":null,"error_code":"OK","error_message":"Successfully removed <allowkeeper file>"}
+------------------------------------------------------------</groupDelMember>---

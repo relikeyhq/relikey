@@ -1,0 +1,24 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> launching a bastion command or connection, impersonating another user
+--------------------------------------------------------------------------------
+~ [#] ADMIN SUDO: rkadmin, you'll now impersonate rktest8, this has been logged.
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> add a new public key to your account
+--------------------------------------------------------------------------------
+~  
+~ Public key successfully added:
+~ name: 
+~ info: added by rktest8 at 2026-12-03T20:23:09 in session 6543492fd579 running v3.24.01
+~ fingerprint: SHA256:LkqTULHsF2HQqcmZ8HAntFOYdk36XYsp/6Djwxcj5dE (ED25519-256) [ID = id57bec1fd]
+~  
+
+JSON_OUTPUT={"error_code":"OK","error_message":"OK","value":{"key":{"typecode":"ssh-ed25519","base64":"AAAAC3NzaC1lZDI1NTE5AAAAIOo1mrpUaTRi1arOYGYAA8rW0pUDniQ/p0JRfIZHHPmU","from_list":[],"prefix":"","family":"ED25519","size":256,"line":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOo1mrpUaTRi1arOYGYAA8rW0pUDniQ/p0JRfIZHHPmU rktest4","comment":"rktest4","info":"ADDED_BY=rktest8 USING=selfAddIngressKey UNIQID=6543492fd579 TIMESTAMP=1796329389 DATETIME=2026-12-03T20:23:09 VERSION=3.24.01","id":"id57bec1fd","fingerprint":"SHA256:LkqTULHsF2HQqcmZ8HAntFOYdk36XYsp/6Djwxcj5dE","mtime":null},"connect_only_from":[]},"command":"selfAddIngressKey"}
+---------------------------------------------------------</selfAddIngressKey>---
+~ Command exited with status 0
+
+JSON_OUTPUT={"value":{"coredump":false,"sysret":0,"status":0,"bytesnb":{"stdout":1159},"stderr":[],"stdout":["---c1682703c724-------------------------------------------the-bastion-3.24.01---","=> add a new public key to your account","--------------------------------------------------------------------------------","~  ","~ Public key successfully added:","~ name: ","~ info: added by rktest8 at 2026-12-03T20:23:09 in session 6543492fd579 running v3.24.01","~ fingerprint: SHA256:LkqTULHsF2HQqcmZ8HAntFOYdk36XYsp/6Djwxcj5dE (ED25519-256) [ID = id57bec1fd]","~  ","","JSON__OUTPUT={\"error_code\":\"OK\",\"error_message\":\"OK\",\"value\":{\"key\":{\"typecode\":\"ssh-ed25519\",\"base64\":\"AAAAC3NzaC1lZDI1NTE5AAAAIOo1mrpUaTRi1arOYGYAA8rW0pUDniQ/p0JRfIZHHPmU\",\"from_list\":[],\"prefix\":\"\",\"family\":\"ED25519\",\"size\":256,\"line\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOo1mrpUaTRi1arOYGYAA8rW0pUDniQ/p0JRfIZHHPmU rktest4\",\"comment\":\"rktest4\",\"info\":\"ADDED_BY=rktest8 USING=selfAddIngressKey UNIQID=6543492fd579 TIMESTAMP=1796329389 DATETIME=2026-12-03T20:23:09 VERSION=3.24.01\",\"id\":\"id57bec1fd\",\"fingerprint\":\"SHA256:LkqTULHsF2HQqcmZ8HAntFOYdk36XYsp/6Djwxcj5dE\",\"mtime\":null},\"connect_only_from\":[]},\"command\":\"selfAddIngressKey\"}","---------------------------------------------------------</selfAddIngressKey>---"],"signal":null,"sysret_raw":0},"command":"adminSudo","error_message":"Command exited with status 0","error_code":"OK"}
+-----------------------------------------------------------------</adminSudo>---

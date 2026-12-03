@@ -1,0 +1,21 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> launching a bastion command or connection, impersonating another user
+--------------------------------------------------------------------------------
+~ [#] ADMIN SUDO: rkadmin, you'll now impersonate rktest7, this has been logged.
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> your past sessions list
+--------------------------------------------------------------------------------
+~ The list of your 3 past sessions follows:
+~  
+fb06521b703d [2026/12/03@20:15:22] ssh to root@172.17.0.3:22(172.17.0.3)
+
+JSON_OUTPUT={"value":[{"from":{"host":"172.17.0.1","ip":"172.17.0.1","port":42336},"plugin":null,"id":"fb06521b703d","proxy":{"host":null,"ip":null,"port":null},"params":null,"allowed":1,"via":{"port":22,"ip":"172.17.0.2","user":"rktest7"},"to":{"ip":"172.17.0.3","host":"172.17.0.3","port":"22"},"timestamp_ended":0,"returned":null,"timestamp_started":1796328922.05588,"type":"ssh"}],"error_message":"OK","command":"selfListSessions","error_code":"OK"}
+----------------------------------------------------------</selfListSessions>---
+~ Command exited with status 0
+
+JSON_OUTPUT={"command":"adminSudo","error_code":"OK","error_message":"Command exited with status 0","value":{"sysret":0,"status":0,"sysret_raw":0,"stderr":[],"coredump":false,"signal":null,"stdout":["---c1682703c724-------------------------------------------the-bastion-3.24.01---","=> your past sessions list","--------------------------------------------------------------------------------","~ The list of your 3 past sessions follows:","~  ","fb06521b703d [2026/12/03@20:15:22] ssh to root@172.17.0.3:22(172.17.0.3)","","JSON__OUTPUT={\"value\":[{\"from\":{\"host\":\"172.17.0.1\",\"ip\":\"172.17.0.1\",\"port\":42336},\"plugin\":null,\"id\":\"fb06521b703d\",\"proxy\":{\"host\":null,\"ip\":null,\"port\":null},\"params\":null,\"allowed\":1,\"via\":{\"port\":22,\"ip\":\"172.17.0.2\",\"user\":\"rktest7\"},\"to\":{\"ip\":\"172.17.0.3\",\"host\":\"172.17.0.3\",\"port\":\"22\"},\"timestamp_ended\":0,\"returned\":null,\"timestamp_started\":1796328922.05588,\"type\":\"ssh\"}],\"error_message\":\"OK\",\"command\":\"selfListSessions\",\"error_code\":\"OK\"}","----------------------------------------------------------</selfListSessions>---"],"bytesnb":{"stdout":846}}}
+-----------------------------------------------------------------</adminSudo>---
