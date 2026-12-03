@@ -199,17 +199,37 @@ func TestRefusals(t *testing.T) {
 	r.spool(sp)
 	_, plan, err := Check(store, sp, edge, now)
 	must(t, err)
-	if plan.Release == nil || plan.Release.Serial != 5 {
-		t.Fatalf("plan = %+v, want serial 5 (every newer one is refused)", plan.Release)
+	// U-C2: the newest eligible release (7) has a bad target, so nothing is planned: no fallback to 6 or 5, which a
+	// fetcher withholding the newest manifest would otherwise choose
+	if plan.Release != nil || !plan.Withheld {
+		t.Fatalf("plan = %+v, withheld %v: want nothing planned", plan.Release, plan.Withheld)
 	}
 	why := map[int64]string{}
 	for _, f := range plan.Refused {
 		why[f.Serial] = f.Reason
 	}
-	for serial, want := range map[int64]string{9: "revoked", 8: "requires core 0.6.0", 7: "target", 6: "says compose"} {
+	for serial, want := range map[int64]string{9: "revoked", 8: "requires core 0.6.0", 7: "update_manifest_withheld"} {
 		if !strings.Contains(why[serial], want) {
 			t.Errorf("serial %d refused with %q, want %q", serial, why[serial], want)
 		}
+	}
+	// a manifest that names another release is refused the same way
+	r.releases = []release{rel(5, "compose"), mismatch}
+	r.tsV, r.snV, r.tgV = 2, 2, 2
+	r.spool(sp)
+	_, plan, err = Check(store, sp, edge, now)
+	must(t, err)
+	if plan.Release != nil || len(plan.Refused) == 0 || !strings.Contains(plan.Refused[len(plan.Refused)-1].Reason, "says compose") {
+		t.Fatalf("mismatched manifest: plan %+v refused %+v", plan.Release, plan.Refused)
+	}
+	// with a good newest release it is chosen
+	r.releases = []release{rel(5, "compose")}
+	r.tsV, r.snV, r.tgV = 3, 3, 3
+	r.spool(sp)
+	_, plan, err = Check(store, sp, edge, now)
+	must(t, err)
+	if plan.Release == nil || plan.Release.Serial != 5 {
+		t.Fatalf("plan = %+v, want serial 5", plan.Release)
 	}
 }
 
@@ -226,7 +246,7 @@ func TestUnknownCoreRefusesEverything(t *testing.T) {
 
 func TestFloorNeverDownByTargetsAndResetsOnRotation(t *testing.T) {
 	r, store, sp := setup(t)
-	r.releases = []release{rel(5, "compose")}
+	r.releases = []release{rel(5, "compose"), rel(9, "compose")}
 	r.vendor = map[string]any{"floor": int64(9)}
 	r.spool(sp)
 	s, _, err := Check(store, sp, edge, now)
@@ -253,6 +273,15 @@ func TestFloorNeverDownByTargetsAndResetsOnRotation(t *testing.T) {
 	}
 	if _, root, _ := store.Load(); !bytes.Contains(root, []byte(`"version": 2`)) {
 		t.Fatal("the rotated root was not kept")
+	}
+	// RT-8: the root lives in state.json, so the rotation and the floor reset are one atomic write; no second file
+	// can be saved without the other
+	entries, err := os.ReadDir(store.Dir)
+	must(t, err)
+	for _, e := range entries {
+		if e.Name() != "state.json" {
+			t.Fatalf("the state directory holds %s besides state.json", e.Name())
+		}
 	}
 }
 
@@ -288,13 +317,21 @@ func TestExpiredKeepsRunning(t *testing.T) {
 // fake is a profile that records its calls and fails where told.
 type fake struct {
 	calls []string
-	fail  map[string]int // method -> how many more calls fail
+	fail  map[string]int    // method -> how many more calls fail
+	errs  map[string]error  // method -> the error a failing call wraps (default: a plain failure)
+	after func(call string) // runs after each call
 }
 
 func (f *fake) do(name string) error {
 	f.calls = append(f.calls, name)
+	if f.after != nil {
+		defer f.after(name)
+	}
 	if f.fail[name] > 0 {
 		f.fail[name]--
+		if e := f.errs[name]; e != nil {
+			return fmt.Errorf("%s failed: %w", name, e)
+		}
 		return fmt.Errorf("%s failed", name)
 	}
 	return nil
@@ -307,7 +344,7 @@ func (f *fake) Restore(id string, p Manifest) error {
 	return f.do(fmt.Sprintf("restore %s %d", id, p.Serial))
 }
 
-func clock() time.Time { return now }
+func fixedNow() time.Time { return now }
 
 func begin(t *testing.T, mod func(*release), floor int64) (Store, *State) {
 	r, store, sp := setup(t)
@@ -329,7 +366,7 @@ func begin(t *testing.T, mod func(*release), floor int64) (Store, *State) {
 func TestInstallCommits(t *testing.T) {
 	store, s := begin(t, nil, 0)
 	f := &fake{}
-	must(t, Run(store, s, f, clock))
+	must(t, Run(store, s, f, fixedNow))
 	want := "pull 5|snapshot serial-5-from-4|switch 5|gate 5"
 	if got := strings.Join(f.calls, "|"); got != want {
 		t.Fatalf("calls %s, want %s", got, want)
@@ -346,7 +383,7 @@ func TestInstallCommits(t *testing.T) {
 func TestPullFailureChangesNothing(t *testing.T) {
 	store, s := begin(t, nil, 0)
 	f := &fake{fail: map[string]int{"pull 5": 1}}
-	if err := Run(store, s, f, clock); err == nil || !strings.Contains(err.Error(), "nothing changed") {
+	if err := Run(store, s, f, fixedNow); err == nil || !strings.Contains(err.Error(), "nothing changed") {
 		t.Fatalf("err = %v", err)
 	}
 	saved, _, _ := store.Load()
@@ -358,7 +395,7 @@ func TestPullFailureChangesNothing(t *testing.T) {
 func TestFailedGateRollsBack(t *testing.T) {
 	store, s := begin(t, nil, 0)
 	f := &fake{fail: map[string]int{"gate 5": 1}}
-	err := Run(store, s, f, clock)
+	err := Run(store, s, f, fixedNow)
 	if err == nil || !strings.Contains(err.Error(), "rolled back to serial 4") {
 		t.Fatalf("err = %v", err)
 	}
@@ -374,7 +411,7 @@ func TestFailedGateRollsBack(t *testing.T) {
 func TestFailedGateAtTheFloorHolds(t *testing.T) {
 	store, s := begin(t, nil, 5) // the vendor's floor is 5: serial 4 is below it
 	f := &fake{fail: map[string]int{"gate 5": 1}}
-	err := Run(store, s, f, clock)
+	err := Run(store, s, f, fixedNow)
 	if err == nil || !strings.Contains(err.Error(), "below the floor") {
 		t.Fatalf("err = %v", err)
 	}
@@ -392,7 +429,7 @@ func TestFailedGateAtTheFloorHolds(t *testing.T) {
 func TestRollbackNoneHoldsAndTakesNoSnapshot(t *testing.T) {
 	store, s := begin(t, func(r *release) { r.rollback = RollbackNone }, 0)
 	f := &fake{fail: map[string]int{"switch 5": 1}}
-	err := Run(store, s, f, clock)
+	err := Run(store, s, f, fixedNow)
 	if err == nil || !strings.Contains(err.Error(), "rollback: none") {
 		t.Fatalf("err = %v", err)
 	}
@@ -413,21 +450,21 @@ func TestResumeAfterACrash(t *testing.T) {
 	loaded, _, err := store.Load()
 	must(t, err)
 	f := &fake{}
-	must(t, Run(store, loaded, f, clock))
+	must(t, Run(store, loaded, f, fixedNow))
 	if got := strings.Join(f.calls, "|"); got != "switch 5|gate 5" {
 		t.Fatalf("calls %s", got)
 	}
 	// a crash while restoring: the next run restores again
 	store, s = begin(t, nil, 0)
 	f = &fake{fail: map[string]int{"gate 5": 1, "restore serial-5-from-4 4": 1}}
-	if err := Run(store, s, f, clock); err == nil || !strings.Contains(err.Error(), "resume") {
+	if err := Run(store, s, f, fixedNow); err == nil || !strings.Contains(err.Error(), "resume") {
 		t.Fatalf("err = %v", err)
 	}
 	loaded, _, _ = store.Load()
 	if loaded.Pending == nil || loaded.Pending.Step != StepRestoring {
 		t.Fatalf("a failed restore left %+v", loaded.Pending)
 	}
-	if err := Run(store, loaded, f, clock); err == nil || !strings.Contains(err.Error(), "rolled back to serial 4") {
+	if err := Run(store, loaded, f, fixedNow); err == nil || !strings.Contains(err.Error(), "rolled back to serial 4") {
 		t.Fatalf("resume: %v", err)
 	}
 }
@@ -457,5 +494,63 @@ func TestCompareVersions(t *testing.T) {
 		if got := compareVersions(c.a, c.b); got != c.want {
 			t.Errorf("compare(%s, %s) = %d", c.a, c.b, got)
 		}
+	}
+}
+
+// U-C4: a pending install is checked again before anything changes on the edge.
+func TestAPendingInstallIsCheckedAgainBeforeItChangesAnything(t *testing.T) {
+	for name, mod := range map[string]func(*State){
+		"update_aborted_revoked":     func(s *State) { s.Revoked = append(s.Revoked, Revocation{Serial: 5, Replacement: 6}) },
+		"update_aborted_below_floor": func(s *State) { s.Floor = 6 },
+		"update_aborted_stale":       func(s *State) { s.TimestampExpires = now.Add(-time.Minute) },
+	} {
+		store, s := begin(t, nil, 0)
+		mod(s)
+		f := &fake{}
+		if err := Run(store, s, f, fixedNow); err == nil || !strings.Contains(err.Error(), "nothing changed") {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+		saved, _, _ := store.Load()
+		if len(f.calls) != 0 || saved.Last.Event != name || saved.Installed.Serial != 4 {
+			t.Fatalf("%s: calls %v, event %s", name, f.calls, saved.Last.Event)
+		}
+	}
+}
+
+// U-C7: a failed gate never rolls back to a revoked release.
+func TestAFailedGateDoesNotRollBackToARevokedRelease(t *testing.T) {
+	store, s := begin(t, nil, 0)
+	f := &fake{fail: map[string]int{"gate 5": 1}}
+	f.after = func(call string) { // the vendor revokes 4 while 5 is switched in
+		if call == "switch 5" {
+			s.Revoked = append(s.Revoked, Revocation{Serial: 4, Replacement: 5})
+		}
+	}
+	err := Run(store, s, f, fixedNow)
+	if err == nil || !strings.Contains(err.Error(), "revoked") {
+		t.Fatalf("err = %v", err)
+	}
+	saved, _, _ := store.Load()
+	if saved.Installed.Serial != 5 || saved.Last.Event != "update_gate_failed_previous_revoked" {
+		t.Fatalf("state %+v", saved.Last)
+	}
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "restore") {
+			t.Fatal("restored a revoked release")
+		}
+	}
+}
+
+// U-C2: a release above what runs but under the floor is never chosen.
+func TestAReleaseBelowTheFloorIsNotChosen(t *testing.T) {
+	r, store, sp := setup(t)
+	r.releases = []release{rel(5, "compose"), rel(6, "compose")}
+	r.vendor = map[string]any{"floor": int64(6)}
+	r.spool(sp)
+	_, plan, err := Check(store, sp, edge, now)
+	must(t, err)
+	if plan.Release == nil || plan.Release.Serial != 6 || len(plan.Refused) != 1 ||
+		!strings.Contains(plan.Refused[0].Reason, "below the floor") || plan.Refused[0].Serial != 5 {
+		t.Fatalf("plan %+v refused %+v", plan.Release, plan.Refused)
 	}
 }

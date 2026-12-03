@@ -52,3 +52,16 @@ func TestLockWaits(t *testing.T) {
 		t.Fatal("Lock never got the lock after release")
 	}
 }
+
+// security review 2026-12: a holder that never lets go no longer hangs the waiter.
+func TestLockWithinGivesUp(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.lock")
+	release, err := Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := LockWithin(p, 300*time.Millisecond); !errors.Is(err, ErrHeld) {
+		t.Fatalf("err %v, want ErrHeld", err)
+	}
+}

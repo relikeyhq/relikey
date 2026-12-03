@@ -4,7 +4,7 @@
 // again with ReliKey's own TUF verifier, keeps the updater's state and writes update-status.json for the agent.
 //
 //	relikey-update init   -state /var/lib/relikey-updates/state -root /etc/relikey/updates/root.json \
-//	                      -serial 4 -version 0.4.0 [-manifest installed-release.json]
+//	                      -root-sha256 HEX -serial 4 -version 0.4.0 [-manifest installed-release.json]
 //	relikey-update check  -state ... -spool /var/lib/relikey-updates/spool -profile compose -core 0.5.0 \
 //	                      -status /var/lib/relikey-updates/update-status.json
 //	relikey-update status -state ...
@@ -21,9 +21,13 @@ import (
 	"os"
 	"time"
 
+	"relikey/agent/internal/clock"
 	"relikey/agent/internal/tuf"
 	"relikey/agent/internal/update"
 )
+
+// version is set at release builds (-ldflags "-X main.version=..."); a target's min_updater is compared with it.
+var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -54,18 +58,23 @@ func usage() {
 func initCmd(args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	state := fs.String("state", "", "the updater's state directory")
-	rootFile := fs.String("root", "", "the update root the edge was installed with (its hash pinned by the installer)")
+	rootFile := fs.String("root", "", "the update root the edge was installed with")
+	rootHash := fs.String("root-sha256", "", "the root's SHA-256 in hex, as the installer was given it (decision 0029 "+
+		"point 11): a root file that does not match is refused")
 	serial := fs.Int64("serial", 0, "the serial of the release this edge runs")
 	version := fs.String("version", "", "the version of the release this edge runs")
 	manifest := fs.String("manifest", "", "the release manifest of the release this edge runs (optional: without it the "+
 		"first install cannot roll back)")
 	_ = fs.Parse(args)
-	if *state == "" || *rootFile == "" || *serial < 1 || *version == "" {
-		return errors.New("-state, -root, -serial and -version are required")
+	if *state == "" || *rootFile == "" || *rootHash == "" || *serial < 1 || *version == "" {
+		return errors.New("-state, -root, -root-sha256, -serial and -version are required")
 	}
 	root, err := os.ReadFile(*rootFile)
 	if err != nil {
 		return err
+	}
+	if err := update.CheckRootPin(root, *rootHash); err != nil {
+		return fmt.Errorf("%s: %w", *rootFile, err)
 	}
 	v, err := tuf.RootVersion(root)
 	if err != nil {
@@ -100,8 +109,8 @@ func checkCmd(args []string) error {
 	if *state == "" || *spool == "" || (*profile != update.ProfileCompose && *profile != update.ProfileHosted) {
 		return errors.New("-state, -spool and -profile (compose or hosted) are required")
 	}
-	now := time.Now().UTC()
-	s, plan, err := update.Check(update.Store{Dir: *state}, *spool, update.Edge{Profile: *profile, CoreVersion: *core}, now)
+	s, plan, now, err := update.CheckClock(update.Store{Dir: *state}, *spool,
+		update.Edge{Profile: *profile, CoreVersion: *core, UpdaterVersion: version}, clock.System{})
 	if s != nil && *status != "" {
 		if werr := update.WriteStatus(*status, update.StatusOf(s, plan, err, now)); werr != nil {
 			return errors.Join(err, werr)

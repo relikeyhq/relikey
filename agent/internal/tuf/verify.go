@@ -101,6 +101,16 @@ func VerifyWithin(l Limits, trustedRoot []byte, prior State, set Set, now time.T
 	if !sameKeys(first, r, RoleTimestamp) || !sameKeys(first, r, RoleSnapshot) {
 		out.State.Timestamp, out.State.Snapshot, out.State.SnapshotMeta = 0, 0, nil
 	}
+	// A new targets key resets the trusted targets version too, and the snapshot's entry for it: a targets version
+	// fast-forwarded with the old key could otherwise never be reached again (security review 2026-12). Kept when
+	// only the online keys rotate.
+	minTargets := prior.Targets
+	if !sameKeys(first, r, RoleTargets) {
+		minTargets, out.State.Targets = 0, 0
+		if out.State.SnapshotMeta != nil {
+			delete(out.State.SnapshotMeta, "targets.json")
+		}
+	}
 	if now.After(r.env.expires) {
 		return nil, fmt.Errorf("root %d expired at %s: %w", r.env.version, r.env.expires.Format(time.RFC3339), ErrExpired)
 	}
@@ -189,8 +199,8 @@ func VerifyWithin(l Limits, trustedRoot []byte, prior State, set Set, now time.T
 	if tg.version != tgMeta.version {
 		return nil, fmt.Errorf("targets: version %d, the snapshot names %d", tg.version, tgMeta.version)
 	}
-	if tg.version < prior.Targets { // kept even when a new timestamp or snapshot key reset the rest
-		return nil, fmt.Errorf("targets: version %d is older than the %d already trusted", tg.version, prior.Targets)
+	if tg.version < minTargets { // kept when a new timestamp or snapshot key reset the rest, reset by a new targets key
+		return nil, fmt.Errorf("targets: version %d is older than the %d already trusted", tg.version, minTargets)
 	}
 	if now.After(tg.expires) {
 		return nil, fmt.Errorf("targets %d expired at %s: %w", tg.version, tg.expires.Format(time.RFC3339), ErrExpired)

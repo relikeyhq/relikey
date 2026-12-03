@@ -6,7 +6,10 @@
 // run lock of its own, so a second fetcher started while one runs leaves at once.
 package flock
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // ErrHeld is TryLock's answer when another process holds the lock.
 var ErrHeld = errors.New("held by another process")
@@ -17,3 +20,16 @@ func Lock(path string) (func(), error) { return lock(path, true) }
 
 // TryLock takes the lock only when nobody holds it, and returns ErrHeld otherwise.
 func TryLock(path string) (func(), error) { return lock(path, false) }
+
+// LockWithin waits at most d for the lock, then returns ErrHeld (security review 2026-12: a holder that never lets
+// go hung the waiter for ever).
+func LockWithin(path string, d time.Duration) (func(), error) {
+	end := time.Now().Add(d)
+	for {
+		release, err := TryLock(path)
+		if !errors.Is(err, ErrHeld) || time.Now().After(end) {
+			return release, err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}

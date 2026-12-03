@@ -48,14 +48,29 @@ type Profile interface {
 	Pull(m Manifest) error
 	// Snapshot copies the state a failed gate restores (the agent's state directory, the bastion's volume) under id.
 	Snapshot(id string) error
-	// Switch makes the manifest's release the one that runs.
+	// Switch makes the manifest's release the one that runs. An error wrapping ErrNotStarted says the new release never
+	// started and wrote nothing (no migration ran): the updater then switches back to the release that ran, images
+	// only, whatever the floor (decision 0032 point 2). Switch on the previous manifest is that switch back.
 	Switch(m Manifest) error
 	// Gate checks the release that now runs is available (decision 0029 point 8): it started, loaded and applied its
-	// state and held bundle, passed its offline self-tests, and applied a fresh bundle when the desk is reachable.
+	// state and held bundle, passed its offline self-tests, and applied a fresh bundle when the desk is reachable. A
+	// failure of the last check alone wraps ErrDeskUnconfirmed: the updater holds the release and alarms, never rolls
+	// back for it (decision 0032 point 1); every other failure is local and may roll back.
 	Gate(m Manifest) error
-	// Restore switches back to previous and puts back the state copied under id.
+	// Restore switches back to previous and puts back the release-shaped state copied under id (decision 0029 point
+	// 7, amended 2026-12-01): it merges the agent's state so nothing that only grows goes back (floors, the event chain
+	// head, undelivered removals and incidents, unlock lockouts and used nonces, the agent's own accounts take the
+	// later of the copy and the current state), restores the bastion's volume only when the target changed its
+	// schema, and never touches the activation (a promotion survives a rollback).
 	Restore(id string, previous Manifest) error
 }
+
+// ErrDeskUnconfirmed marks a gate failure that is the desk's, not the release's: reachable, but no fresh bundle applied
+// in time. The core or the uplink can cause it, so it never rolls back (decision 0032 point 1, security review 2026-12 D3).
+var ErrDeskUnconfirmed = errors.New("the desk answered but no fresh bundle was applied within the gate's window")
+
+// ErrNotStarted marks a switch that failed before the new release started or wrote anything (decision 0032 point 2).
+var ErrNotStarted = errors.New("the new release did not start and wrote nothing")
 
 // Begin starts an install of plan's release; it refuses while another install is pending.
 func Begin(store Store, s *State, plan *Plan, now time.Time) error {
@@ -101,6 +116,23 @@ func Run(store Store, s *State, p Profile, now func() time.Time) error {
 		}
 		return cause
 	}
+	// Before anything changes on the edge, a pending install is checked again (security review 2026-12): a journal
+	// parked at fetched, verified or snapshotted may resume days later into a release revoked or put under the floor
+	// since, or one named by metadata that has expired.
+	if j.Step == StepFetched || j.Step == StepVerified || j.Step == StepSnapshotted {
+		switch {
+		case s.revoked(j.Serial):
+			return end(StepAborted, "update_aborted_revoked", fmt.Errorf("serial %d was revoked by the vendor after the "+
+				"install began (nothing changed on the edge)", j.Serial))
+		case j.Serial < s.Floor:
+			return end(StepAborted, "update_aborted_below_floor", fmt.Errorf("serial %d is below the floor (%d) raised "+
+				"after the install began (nothing changed on the edge)", j.Serial, s.Floor))
+		case !s.TimestampExpires.IsZero() && now().After(s.TimestampExpires):
+			return end(StepAborted, "update_aborted_stale", fmt.Errorf("the update metadata that named serial %d "+
+				"expired at %s: refresh, then install again (nothing changed on the edge)", j.Serial,
+				s.TimestampExpires.Format(time.RFC3339)))
+		}
+	}
 	for {
 		switch j.Step {
 		case StepFetched:
@@ -122,13 +154,24 @@ func Run(store Store, s *State, p Profile, now func() time.Time) error {
 			}
 		case StepSnapshotted:
 			if err := p.Switch(m); err != nil {
+				if errors.Is(err, ErrNotStarted) {
+					return switchBack(store, s, p, now, fmt.Errorf("switching to serial %d: %w", j.Serial, err))
+				}
+				s.Running = Installed{} // what runs after a switch that failed part way is not known
 				return failed(store, s, p, now, fmt.Errorf("switching to serial %d: %w", j.Serial, err))
 			}
+			s.Running = Installed{Serial: j.Serial, Version: j.Version, Manifest: j.Manifest}
 			if err := to(StepSwitched); err != nil {
 				return err
 			}
 		case StepSwitched:
 			if err := p.Gate(m); err != nil {
+				if errors.Is(err, ErrDeskUnconfirmed) {
+					return holdRelease(store, s, now, "update_gate_desk_unconfirmed", fmt.Errorf("the gate of serial %d: "+
+						"%w", j.Serial, err), "the desk did not confirm the release, which the core or the uplink can "+
+						"cause, so it stays and is not rolled back (decision 0032 point 1); check the edge's pulls and the "+
+						"desk, then confirm with relikey-update status")
+				}
 				return failed(store, s, p, now, fmt.Errorf("the gate of serial %d: %w", j.Serial, err))
 			}
 			if err := to(StepGated); err != nil {
@@ -136,7 +179,7 @@ func Run(store Store, s *State, p Profile, now func() time.Time) error {
 			}
 		case StepGated:
 			in := Installed{Serial: j.Serial, Version: j.Version, Manifest: j.Manifest}
-			s.Installed, s.LastPassed = in, in
+			s.Installed, s.LastPassed, s.Running = in, in, in
 			return end(StepCommitted, "update_installed", nil)
 		case StepRestoring:
 			return restore(store, s, p, now)
@@ -151,22 +194,18 @@ func Run(store Store, s *State, p Profile, now func() time.Time) error {
 // failure is held for the operator.
 func failed(store Store, s *State, p Profile, now func() time.Time, cause error) error {
 	j := s.Pending
-	hold := func(event, why string) error {
-		j.Step, j.Updated, j.Event, j.Error = StepHeld, now(), event, cause.Error()+"; "+why
-		in := Installed{Serial: j.Serial, Version: j.Version, Manifest: j.Manifest}
-		s.Installed = in // what runs now; LastPassed stays the release that passed
-		s.Last, s.Pending = j, nil
-		if err := store.Save(s); err != nil {
-			return err
-		}
-		return fmt.Errorf("%s: %s", cause, why)
-	}
+	hold := func(event, why string) error { return holdRelease(store, s, now, event, cause, why) }
 	switch {
 	case j.Rollback == RollbackNone:
 		return hold("update_gate_failed_no_rollback", "the release is marked rollback: none, so it stays; the site operator decides")
+	case s.revoked(s.LastPassed.Serial):
+		return hold("update_gate_failed_previous_revoked", fmt.Sprintf("the last release that passed (serial %d) was "+
+			"revoked by the vendor, so the new release stays; the updater never installs a revoked serial (security review 2026-12 "+
+			"2026-12-01, U-C7)", s.LastPassed.Serial))
 	case s.LastPassed.Serial < s.Floor:
 		return hold("update_gate_failed_at_floor", fmt.Sprintf("the last release that passed (serial %d) is below the floor (%d), so the "+
-			"new release stays; going below needs the root's signature or relikey-update rollback --below-floor", s.LastPassed.Serial, s.Floor))
+			"new release stays; going below needs the site operator: relikey-update rollback --below-floor (decision 0032 "+
+			"point 5)", s.LastPassed.Serial, s.Floor))
 	case len(s.LastPassed.Manifest) == 0:
 		return hold("update_gate_failed_no_previous", "the last release that passed has no manifest on record, so there is nothing to switch back to")
 	}
@@ -176,6 +215,48 @@ func failed(store Store, s *State, p Profile, now func() time.Time, cause error)
 		return err
 	}
 	return restore(store, s, p, now)
+}
+
+// holdRelease keeps the new release as the installed one and ends the install held for the operator; LastPassed stays
+// the release that passed, Running says what is known to run.
+func holdRelease(store Store, s *State, now func() time.Time, event string, cause error, why string) error {
+	j := s.Pending
+	j.Step, j.Updated, j.Event, j.Error = StepHeld, now(), event, cause.Error()+"; "+why
+	s.Installed = Installed{Serial: j.Serial, Version: j.Version, Manifest: j.Manifest}
+	s.Last, s.Pending = j, nil
+	if err := store.Save(s); err != nil {
+		return err
+	}
+	return fmt.Errorf("%s: %s", cause, why)
+}
+
+// switchBack returns to the release that ran after a switch that never started the new one (decision 0032 point 2):
+// images only, no state restored (nothing was written), whatever the floor or rollback: none say, since the new
+// release never ran. Safe to resume: switching to the release that ran again is the same switch.
+func switchBack(store Store, s *State, p Profile, now func() time.Time, cause error) error {
+	j := s.Pending
+	if len(s.Installed.Manifest) == 0 {
+		s.Running = Installed{}
+		return holdRelease(store, s, now, "update_switch_failed_no_previous", cause, "the release that ran has no "+
+			"manifest on record, so there is nothing to switch back to; restore by hand (the updater's runbook)")
+	}
+	var prev Manifest
+	if err := json.Unmarshal(s.Installed.Manifest, &prev); err != nil {
+		return fmt.Errorf("the release that ran: its manifest: %w", err)
+	}
+	if err := p.Switch(prev); err != nil {
+		s.Running = Installed{}
+		return holdRelease(store, s, now, "update_switch_back_failed", fmt.Errorf("%w; switching back to serial %d: %v",
+			cause, s.Installed.Serial, err), "nothing may be running: restore by hand (the updater's runbook)")
+	}
+	s.Running = s.Installed
+	s.reject(j.Serial, cause.Error(), now())
+	j.Step, j.Updated, j.Event, j.Error = StepRolledBack, now(), "update_switch_failed_reverted", cause.Error()
+	s.Last, s.Pending = j, nil
+	if err := store.Save(s); err != nil {
+		return err
+	}
+	return fmt.Errorf("%s; switched back to serial %d, which never stopped being installed", cause, s.Installed.Serial)
 }
 
 // restore switches back to the last release that passed and puts back its state; safe to resume.
@@ -191,7 +272,7 @@ func restore(store Store, s *State, p Profile, now func() time.Time) error {
 			"again restore by hand (docs: the updater's runbook)", s.LastPassed.Serial, j.Serial, err)
 	}
 	cause := j.Error
-	s.Installed = s.LastPassed
+	s.Installed, s.Running = s.LastPassed, s.LastPassed
 	s.reject(j.Serial, cause, now())
 	j.Step, j.Updated, j.Event = StepRolledBack, now(), "update_rolled_back"
 	s.Last, s.Pending = j, nil

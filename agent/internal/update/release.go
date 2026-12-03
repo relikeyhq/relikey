@@ -64,6 +64,16 @@ func releaseOf(t tuf.Target) (Release, error) {
 		return r, errors.New("the target has no custom member (profile, version, serial, requires_core)")
 	}
 	var ok bool
+	for k := range c { // security review 2026-12: unknown members were ignored
+		if !knownCustom[k] {
+			return r, fmt.Errorf("unknown custom member %q: this updater reads %s", k, knownCustomList)
+		}
+	}
+	if v, present := c["reference_values"]; present {
+		if _, ok := v.(map[string]any); !ok {
+			return r, fmt.Errorf("reference_values %v: an object is required", v)
+		}
+	}
 	if r.Profile, ok = c["profile"].(string); !ok || (r.Profile != ProfileCompose && r.Profile != ProfileHosted) {
 		return r, fmt.Errorf("profile %v: compose or hosted", c["profile"])
 	}
@@ -150,6 +160,46 @@ func parseManifest(b []byte, r Release) (Manifest, error) {
 	return m, nil
 }
 
+var knownCustom = map[string]bool{"profile": true, "version": true, "serial": true, "requires_core": true,
+	"rollback": true, "urgent": true, "min_updater": true, "reference_values": true}
+
+const knownCustomList = "profile, version, serial, requires_core, rollback, urgent, min_updater, reference_values"
+
+// comparePre orders two pre-release strings by SemVer 2.0 section 11: dot-separated identifiers, numeric ones by
+// value and below alphanumeric ones, a shorter list first when all before are equal (security review 2026-12:
+// rc.10 sorted below rc.9).
+func comparePre(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, xerr := strconv.ParseUint(as[i], 10, 64)
+		y, yerr := strconv.ParseUint(bs[i], 10, 64)
+		switch {
+		case xerr == nil && yerr == nil:
+			if x != y {
+				if x < y {
+					return -1
+				}
+				return 1
+			}
+		case xerr == nil:
+			return -1
+		case yerr == nil:
+			return 1
+		default:
+			if c := strings.Compare(as[i], bs[i]); c != 0 {
+				return c
+			}
+		}
+	}
+	switch {
+	case len(as) < len(bs):
+		return -1
+	case len(as) > len(bs):
+		return 1
+	}
+	return 0
+}
+
 // compareVersions orders two versions versionRe accepts: by number, and a pre-release below its release.
 func compareVersions(a, b string) int {
 	ma, mb := versionRe.FindStringSubmatch(a), versionRe.FindStringSubmatch(b)
@@ -171,5 +221,5 @@ func compareVersions(a, b string) int {
 	case mb[4] == "":
 		return -1
 	}
-	return strings.Compare(ma[4], mb[4])
+	return comparePre(ma[4], mb[4])
 }

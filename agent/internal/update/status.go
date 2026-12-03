@@ -24,8 +24,10 @@ type Status struct {
 	LastGoodRefresh  time.Time `json:"last_good_refresh,omitzero"`
 	Stale            bool      `json:"stale"`
 	StaleReason      string    `json:"stale_reason,omitempty"`
+	ClockNote        string    `json:"clock_note,omitempty"` // the check's time is not the wall clock, and why (U-C5)
 	InstalledSerial  int64     `json:"installed_serial"`
 	InstalledVersion string    `json:"installed_version"`
+	RunningSerial    int64     `json:"running_serial"` // 0: not known to run (a switch that failed part way)
 	Floor            int64     `json:"floor"`
 	LastPassedSerial int64     `json:"last_passed_serial"`
 	PendingSerial    int64     `json:"pending_serial,omitempty"`
@@ -40,7 +42,9 @@ func StatusOf(s *State, plan *Plan, refreshErr error, now time.Time) Status {
 	st := Status{Schema: StatusSchema, At: now, RootVersion: s.RootVersion, TimestampVersion: s.TUF.Timestamp,
 		SnapshotVersion: s.TUF.Snapshot, TargetsVersion: s.TUF.Targets, TargetsHash: s.TargetsHash,
 		TimestampExpires: s.TimestampExpires, LastGoodRefresh: s.LastGoodRefresh, InstalledSerial: s.Installed.Serial,
-		InstalledVersion: s.Installed.Version, Floor: s.Floor, LastPassedSerial: s.LastPassed.Serial}
+		InstalledVersion: s.Installed.Version, RunningSerial: s.Running.Serial, Floor: s.Floor,
+		LastPassedSerial: s.LastPassed.Serial,
+		ClockNote:        s.ClockNote}
 	if refreshErr != nil {
 		st.Stale, st.StaleReason = true, refreshErr.Error()
 	} else if !s.TimestampExpires.IsZero() && now.After(s.TimestampExpires) {

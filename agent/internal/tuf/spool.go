@@ -37,12 +37,9 @@ const maxEntries = 4096
 // mixed with another refresh, and nothing outside it is reached.
 func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 	var s Set
-	if err := regularDir(dir); err != nil {
-		return s, err
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := openSpool(dir)
 	if err != nil {
-		return s, fmt.Errorf("the spool: %w", err)
+		return s, err
 	}
 	defer root.Close()
 	names, err := listNames(root)
@@ -93,12 +90,9 @@ func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 // most max bytes (the length the verified targets metadata names). The caller checks it against that target's hashes;
 // it reads under the spool's lock, so the manifest comes from the refresh ReadSpool read.
 func ReadTarget(dir, name string, max int64) ([]byte, error) {
-	if err := regularDir(dir); err != nil {
-		return nil, err
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := openSpool(dir)
 	if err != nil {
-		return nil, fmt.Errorf("the spool: %w", err)
+		return nil, err
 	}
 	defer root.Close()
 	fi, err := root.Lstat("targets")
@@ -140,15 +134,26 @@ func listNames(root *os.Root) ([]string, error) {
 	}
 }
 
-func regularDir(dir string) error {
-	fi, err := os.Lstat(dir)
+// openSpool opens the spool directory as a root and checks that what was opened is the directory examined, so a
+// directory swapped for a symbolic link between the two is refused (security review 2026-12).
+func openSpool(dir string) (*os.Root, error) {
+	before, err := os.Lstat(dir)
 	if err != nil {
-		return fmt.Errorf("the spool: %w", err)
+		return nil, fmt.Errorf("the spool: %w", err)
 	}
-	if !fi.IsDir() {
-		return fmt.Errorf("the spool %s is not a directory (a symbolic link is refused)", dir)
+	if !before.IsDir() {
+		return nil, fmt.Errorf("the spool %s is not a directory (a symbolic link is refused)", dir)
 	}
-	return nil
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("the spool: %w", err)
+	}
+	after, err := root.Stat(".")
+	if err != nil || !os.SameFile(before, after) {
+		root.Close()
+		return nil, fmt.Errorf("the spool %s changed while it was opened (a symbolic link is refused)", dir)
+	}
+	return root, nil
 }
 
 var errNotRegular = errors.New("not a regular file (a symbolic link or device is refused)")

@@ -12,7 +12,7 @@ import (
 )
 
 func lock(path string, wait bool) (func(), error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|unix.O_NOFOLLOW, 0o600) // never through a symbolic link (U-C9)
 	if err != nil {
 		return nil, err
 	}
