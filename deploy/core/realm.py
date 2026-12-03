@@ -540,7 +540,7 @@ def enrolment_at_desk_only() -> None:
         for _ in range(len(configs) - len(have)):
             req("POST", f"{R}/authentication/flows/{quote(flow)}/executions/execution", {"provider": provider})
         have = [e for e in mine(flow) if e.get("providerId") == provider]
-        for e, alias, want in zip(have, aliases, configs):
+        for e, alias, want in zip(have, aliases, configs, strict=False):  # more executions than configs: the rest stay as they are
             if e.get("requirement") != requirement:
                 req("PUT", f"{R}/authentication/flows/{quote(flow)}/executions", {**e, "requirement": requirement})
             if not e.get("authenticationConfig"):
