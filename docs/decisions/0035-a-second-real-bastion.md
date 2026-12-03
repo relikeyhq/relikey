@@ -100,3 +100,32 @@ Built: the agent's side (`agent/internal/bastion/remote`, standard library only)
 `bastion.kind: "adapter"` with `adapter_socket`. A bastion without single sign-on leaves `sso_provider` empty, and the
 agent binds no address; people sign in with the key their lease carries (edge protocol 1.9's `ssh_key`). Next: The
 Bastion's adapter module, built and tested against its sandbox image.
+
+## Amendment, 2026-12-03 (evening): measured on the sandbox, and the mapping chosen
+The Bastion 3.24.01's sandbox image (`ovhcom/the-bastion:sandbox`) was driven on a lab box as an administrator
+account, with a second container as an SSH target. Every answer the adapter reads was recorded and is its test data
+(`adapters/thebastion/testdata/3.24.01`). What changed against the draft table above:
+- **S3, confirmed.** After a TTL access ends, `accountListAccesses` no longer lists it and a new connection is refused
+  exactly as with no access. The entry stays in the account's access file with its expiry; the bastion enforces the
+  end when a connection is made. Group membership takes no TTL; guest accesses to a group's servers do, and report
+  their end.
+- **S2, chosen by the maintainer:** a role is a group, and a grant is a guest access with a TTL to each of the group's
+  servers, through the group's one egress key. The bastion ends it by itself, so `expires_grants` holds. A personal
+  access would use each account's own new egress key, which every target would have to trust; a membership has no end.
+- **S5, settled.** An administrator can add a key to another account through `adminSudo` running `selfAddIngressKey`,
+  but turning self-service keys off (the hardening) blocks that route too, and so does `--immutable-key`. The
+  maintainer chose the hardening: a key is placed only when the account is made, an account holds one key, and a key
+  change recreates the account under the same name (its grants return on the agent's next tick).
+- **S7, not a gap after all.** `adminSudo` running `selfListSessions` lists one account's sessions, an open one with no
+  end; `accountFreeze` ends every live session of the account (a control session on another account ran on). So the
+  adapter lists open sessions per account and closes them by freezing and unfreezing the account. There is no
+  per-session close: closing one closes all of that account's. Removing an access does not end an open session, so
+  `ends_sessions_on_revoke` stays undeclared and the agent closes the session itself.
+- **S8.** The plugin settings that turn self-service off (`/etc/bastion/plugin.<name>.conf`) cannot be read over
+  `--osh`, so the adapter answers `hardening` with `unsupported` and the agent reports the hardening as unchecked; the
+  adapter's README lists what the operator sets.
+- **S4, unchanged:** no single sign-on; the adapter says `describes_accounts: false`, since a description is fixed at
+  creation and a person's anchor may hold characters the bastion's command line is not proven to carry.
+- **Conformance:** in model/adapters.yaml the stand-in that named HashiCorp Boundary is replaced by `the-bastion`, a
+  new kind `named` (a real product behind a built adapter, `satisfies` only what was measured): C-01 and C-06, not
+  C-02 (The Bastion has no session-approval gate). FIDO2 (`sk-`) keys remain unverified.
