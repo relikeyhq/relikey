@@ -117,6 +117,20 @@ What changed since draft 3:
      `schema_version`; a release reads the state of the release before it. A target marked `rollback: none` (a
      one-way migration) cannot be rolled back automatically and says so at install. CI runs upgrade-then-rollback on
      every release candidate.
+     *Amended 2026-12-01 (security review 2026-12):* a restore never takes back what only grows. Restore
+     puts back the release-shaped part of the snapshot (the images, the compose override, the agent's configuration)
+     and never writes the agent's state directory: everything in it only grows or is made again (the bundle and time
+     floors, the event chain head and its sequence numbers, confirmed removals and `lease_ended_early` incidents not
+     yet delivered, unlock lockouts and used nonces, the accounts the agent records as its own, the activation). The
+     snapshot keeps a copy of that directory for recovery by hand only. Warpgate's volume is restored only for a
+     target whose own schema changed; the agent then reconciles from the current verified bundle at its first tick,
+     before the gate can pass, so a role or account the restore brought back goes at once. The activation (a
+     promotion, point 10) is in no restore: an update rolled back after a promotion leaves the node enforcing.
+     *Amended 2026-12-03:* the `schema_version` is the `schema` of each state slot. An agent refuses state of a newer
+     schema than its own and says why, rather than read it without the fields it does not know and save it again
+     without them; so a release that changes the schema declares `rollback: none`, and CI's upgrade-then-rollback run
+     fails for one that does not. A rollback that still meets newer state stops the edge with the reason (fails
+     closed) until the newer release runs again.
    - **Compose edge.** Added by this decision: a compose override the updater writes (each image by digest from the
      verified manifest) and the order of the switch: `down` then `up` for pod-wide changes, service by service
      otherwise; an agent-only release never restarts Warpgate. The agent image is published by the release (no local
@@ -128,7 +142,10 @@ What changed since draft 3:
    - **State and report.** One versioned JSON state per edge; `update-status.json` read by the agent and carried in its
      signed fleet report: root, targets and snapshot versions and the hash of targets, timestamp expiry, installed
      serial, floor, last passed serial, pending serial, rejected serials, last good refresh, stale. Install, rollback,
-     refusal and revocation become events in the evidence chain (0025).
+     refusal and revocation become events in the evidence chain (0025). *Amended 2026-12-03 (security review
+     2026-12, U-C14):* the status file is the updater's word, not authenticated: on compose any process of the pod's
+     user could write it, so the fleet reads it as a claim; a profile with a privileged unit writes it root-owned and
+     the agent checks its owner before reporting it.
    - **The updater itself** is a target; a new updater commits only after a self-check and keeps its previous binary.
 8. **When an install may start, and the gate.** An install waits for live sessions to end (or the operator's explicit
    override), and never runs while an unlock grant or challenge or a declared break-glass use is open. While the desk
@@ -140,7 +157,10 @@ What changed since draft 3:
 9. **A freeze is reported.** Each edge reports the hash of the targets metadata it trusts, not only its version, so a
    split view shows; the maintainer publishes each targets file to an append-only public log, and the external
    dead-man check (0026 point 12) compares the two and alarms on an edge more than a version behind for a day, except
-   inside its declared offline window.
+   inside its declared offline window. On compose the status file the agent carries is written by the pod's own user,
+   so whoever owns that user can report the public log's hash while frozen: there the report is evidence of an honest
+   edge, not proof against its owner (security review 2026-12). Where the unit runs privileged, it writes the file
+   root-owned and the agent checks the owner before carrying it.
 10. **Two nodes.** The spare is updated first, in shadow mode, by the operator; its status reaches the fleet through
     the active node's report until the fleet takes two keys per edge. The active node follows after the spare reports
     a passed gate. `promote` never rolls back: a promotion during an update completes the takeover on the release the
