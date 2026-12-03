@@ -60,3 +60,26 @@ func TestBindingByKey(t *testing.T) {
 		t.Errorf("a person without a binding refused: %s", why)
 	}
 }
+
+// A visit lease that breaks its person's binding is left out, as a lease is (edge protocol 1.9); KeyClerk's vectors
+// bind ordinary leases only.
+func TestAVisitLeaseBreakingItsBindingIsLeftOut(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	serial, issued := int64(7), formatTime(now)
+	horizons, revoked := map[string]int64{"low": 24}, []string{}
+	visit := func(id, username string) VisitLease {
+		return VisitLease{LeaseID: id, Person: "P-1", Username: username, Targets: []string{"plc"},
+			From: formatTime(now.Add(-time.Hour)), Until: formatTime(now.Add(time.Hour))}
+	}
+	visits := []VisitLease{visit("V-1", "ann"), visit("V-2", "mallory")}
+	o := &opened{b: bundle{Serial: &serial, Issued: &issued, Horizons: &horizons, Leases: &[]Lease{},
+		VisitLeases: &visits, Revoked: &revoked}, obj: Object{}, issued: now}
+	doc := Object{"max_offline_hours": Number("24"), "bindings": Object{"P-1": Object{"username": "ann"}}}
+	out, err := o.evaluate(doc, now, now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.VisitLeases) != 1 || out.VisitLeases[0].LeaseID != "V-1" || !equalStrings(out.RefusedByCeiling, []string{"V-2"}) {
+		t.Fatalf("visits %+v, refused %v: want V-1 live and V-2 refused", out.VisitLeases, out.RefusedByCeiling)
+	}
+}
