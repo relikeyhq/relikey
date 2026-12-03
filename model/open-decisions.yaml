@@ -7,6 +7,28 @@ open:
       Done 2026-10-23 on amd64 for Warpgate and lldap (docs/measurements.md), and the proxy at idle on amd64 (2026-10);
       arm64, graphical recordings, the agent and the proxy under load still to measure. The switch profile's known gap
       (#62) waits on this.
+  - id: R-23
+    question: How does an organisation that keeps Microsoft Entra ID as its identity provider use ReliKey, for admins not
+      ready to run Keycloak?
+    lean: Decided 2026-12-03 (maintainer) - both shapes, B moved up. A - Entra signs people in and Keycloak stays a
+      locked appliance part that federates with it (flow F-12; the vendor-IdP code of 0018 as the base; open whether
+      an Entra sign-in also needs a ReliKey passkey or trusts Entra's phishing-resistant MFA from its token). B - Entra
+      as the broker itself, no Keycloak - planned, not waiting for a pilot - the broker role written as a contract
+      now, then a feasibility spike - Conditional Access authentication strength and its authentication-context claim
+      for the passkey level, an app registration per edge for Warpgate, a read-only broker watch through Microsoft
+      Graph (the tenant's settings cannot be repaired by ReliKey), KeyClerk verifying approval proofs from Entra tokens
+      and writing groups through Graph (a group-write permission the tenant must grant), vendors as B2B guests, and the
+      cost stated - sign-in depends on Microsoft's cloud and the core's uplink.
+  - id: R-22
+    question: How do web and RDP targets get a sign-in while a site is cut off from the broker (0006 deferred it; the
+      keystone for the water utility's web HMI and the hospital's RDP, 0034)?
+    lean: Decided 2026-12-03 (maintainer, decide loop) - a time-boxed spike of two candidates, ending in a short
+      decision. First, the agent mints a temporary Warpgate local credential (a password and one-time code) for a woken
+      lease, shown at the appliance and removed when the lease ends. Second, Apache Guacamole's encrypted-JSON sign-in,
+      minted by the agent for the leased connections only.
+      Spike done 2026-12-03 - decision 0037 (proposed) - Warpgate's per-user, per-protocol credential policy and its
+      password credentials carry a lease credential the agent mints and removes; it also closes a wider gap (RDP
+      leases have no sign-in today, connected or not). Guacamole is the fallback if the live checks fail.
   - id: R-21
     question: How is the fleet service (relikey-fleet, decision 0026) packaged and pinned in the core pod?
     lean: Decided 2026-10-25 (operator) - a scratch image like the agent's (deploy/core/Dockerfile.fleet), built by
