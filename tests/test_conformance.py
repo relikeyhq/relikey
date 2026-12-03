@@ -35,7 +35,7 @@ def test_reduced_profiles_drop_the_expected_contracts():
     # the operator's cases are all present
     for want in ("reference", "only-bastion", "only-clerk",
                  "other-iga-1-warpgate", "other-iga-2-warpgate",
-                 "other-iga-1-other-bastion-1", "other-iga-2-other-bastion-2"):
+                 "other-iga-1-other-bastion-1", "other-iga-2-the-bastion"):
         assert want in names, f"missing profile {want}"
 
     # only-bastion must drop the clerk-provided contract (C-04)

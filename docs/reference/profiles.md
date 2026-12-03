@@ -12,8 +12,8 @@ Which product fills each role (decision 0016). The reference profile is the one 
 | other-iga-1-warpgate | warpgate | other-iga-1 |
 | other-iga-2-warpgate | warpgate | other-iga-2 |
 | keyclerk-other-bastion-1 | other-bastion-1 | keyclerk |
-| keyclerk-other-bastion-2 | other-bastion-2 | keyclerk |
+| keyclerk-the-bastion | the-bastion | keyclerk |
 | other-iga-1-other-bastion-1 | other-bastion-1 | other-iga-1 |
-| other-iga-1-other-bastion-2 | other-bastion-2 | other-iga-1 |
+| other-iga-1-the-bastion | the-bastion | other-iga-1 |
 | other-iga-2-other-bastion-1 | other-bastion-1 | other-iga-2 |
-| other-iga-2-other-bastion-2 | other-bastion-2 | other-iga-2 |
+| other-iga-2-the-bastion | the-bastion | other-iga-2 |
