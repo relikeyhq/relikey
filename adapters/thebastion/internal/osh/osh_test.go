@@ -150,3 +150,20 @@ func TestSudo(t *testing.T) {
 		t.Fatalf("got %v, want a TransportError", err)
 	}
 }
+
+// The live run of 2026-12-03 met it: known_hosts held the bastion's ed25519 key only, the bastion showed another type,
+// and every call failed as a changed key. The adapter asks for the types known_hosts holds.
+func TestHostKeyAlgorithmsFollowKnownHosts(t *testing.T) {
+	kh := []byte("[10.0.0.5]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n" +
+		"10.0.0.9 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n" +
+		"10.0.0.5 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=\n")
+	if got := HostKeyAlgorithms(kh, "10.0.0.5:2222"); len(got) != 1 || got[0] != "ssh-ed25519" {
+		t.Fatalf("port 2222: %v", got)
+	}
+	if got := HostKeyAlgorithms(kh, "10.0.0.5:22"); len(got) != 1 || got[0] != "ecdsa-sha2-nistp256" {
+		t.Fatalf("port 22: %v", got)
+	}
+	if got := HostKeyAlgorithms(kh, "10.0.0.7:22"); len(got) != 0 {
+		t.Fatalf("unknown host: %v", got)
+	}
+}
