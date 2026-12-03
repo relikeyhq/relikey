@@ -626,3 +626,20 @@ func TestAnAccountWhoseMarkerWasChangedStaysTheAgents(t *testing.T) {
 		t.Fatalf("ann outlived the lease with a changed description: %q", fw.DescriptionOf("ann"))
 	}
 }
+
+// A bastion without single sign-on (an adapter with no provider, decision 0035): the account and its role are planned,
+// no address is bound.
+func TestABastionWithoutSingleSignOnBindsNoAddress(t *testing.T) {
+	_, wg := setup(t)
+	o, err := observeAll(wg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Compute(FromLeases([]kcedge.Lease{lease("L-1", "ann", "plc-operator", t0.Add(time.Hour))}), o, "")
+	if !slices.ContainsFunc(p.Actions, func(a Action) bool { return a.Kind == AddRole && a.Username == "ann" }) {
+		t.Fatalf("no role planned: %+v", p.Actions)
+	}
+	if slices.ContainsFunc(p.Actions, func(a Action) bool { return a.Kind == AddSSO }) {
+		t.Fatal("an address was bound on a bastion without single sign-on")
+	}
+}

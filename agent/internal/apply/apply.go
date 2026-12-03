@@ -585,7 +585,7 @@ func Compute(d Desired, o *Observed, provider string) Plan {
 		} else {
 			uid = ou.ID
 		}
-		if du.Email != "" && (ou == nil || !slices.ContainsFunc(ou.SSO, func(c bastion.Identity) bool {
+		if provider != "" && du.Email != "" && (ou == nil || !slices.ContainsFunc(ou.SSO, func(c bastion.Identity) bool {
 			return c.Email == du.Email && c.Provider == provider
 		})) {
 			add(Action{Kind: AddSSO, Username: name, UserID: uid, Email: du.Email, Why: "sign-in for a live lease"})

@@ -32,12 +32,15 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"relikey/agent/internal/agent"
 	"relikey/agent/internal/apply"
+	"relikey/agent/internal/bastion"
+	"relikey/agent/internal/bastion/remote"
 	"relikey/agent/internal/clock"
 	"relikey/agent/internal/enrolkey"
 	"relikey/agent/internal/httpx"
@@ -103,16 +106,22 @@ type Config struct {
 	// The bastion role (decision 0023): which bastion the agent drives and how it reaches its admin API on the edge's
 	// loopback (decision 0008).
 	Bastion struct {
-		// Required. The bastion's adapter: warpgate (the reference bastion). Any other value is refused.
+		// Required. The bastion's adapter: warpgate (the reference bastion, built into the agent) or adapter (a bastion
+		// whose adapter runs as its own process and answers relikey-bastion-v1 on adapter_socket, decision 0035).
 		Kind string `json:"kind"`
-		// Required. https on 127.0.0.1 or [::1], with the admin API path (Warpgate: /@warpgate/admin/api).
+		// Required for warpgate. https on 127.0.0.1 or [::1], with the admin API path (Warpgate: /@warpgate/admin/api).
 		URL string `json:"url"`
-		// Required. A file holding the bastion's admin token, mode 0600.
+		// Required for warpgate. A file holding the bastion's admin token, mode 0600.
 		TokenFile string `json:"token_file"`
-		// Required. The sha256 of the bastion's certificate public key (relikey-agent pin).
+		// Required for warpgate. The sha256 of the bastion's certificate public key (relikey-agent pin).
 		PinSHA256 string `json:"pin_sha256"`
-		// Required. The name of the bastion's single sign-on provider for the core broker (decision 0010).
+		// Required for warpgate. The name of the bastion's single sign-on provider for the core broker (decision 0010).
+		// For an adapter: the provider's name on that bastion, or empty for a bastion without single sign-on (people
+		// then sign in with keys only, and a lease's address is not bound).
 		SSOProvider string `json:"sso_provider"`
+		// Required for adapter. The absolute path of the adapter's Unix socket, in a directory only the agent and the
+		// adapter share.
+		AdapterSocket string `json:"adapter_socket"`
 		// Optional. A SCIM list of the roles only leases grant (deploy/edge/targets.py writes it from the edge's targets
 		// file): an account the agent does not manage holding one is reported in the drift, never changed. Read every
 		// tick; absent, unmanaged accounts are not checked (full-stack run 2, finding 8).
@@ -271,12 +280,22 @@ func loadConfig(path string) (*Config, error) {
 	var missing []string
 	for k, v := range map[string]string{"edge": c.Edge, "state_dir": c.StateDir, "enrolment_key_file": c.EnrolmentKeyFile,
 		"pins.bundle_key": c.Pins.BundleKey, "pins.officer_key": c.Pins.OfficerKey, "clerk.url": c.Clerk.URL,
-		"bastion.kind": c.Bastion.Kind, "bastion.url": c.Bastion.URL, "bastion.token_file": c.Bastion.TokenFile,
-		"bastion.pin_sha256": c.Bastion.PinSHA256, "bastion.sso_provider": c.Bastion.SSOProvider} {
+		"bastion.kind": c.Bastion.Kind} {
 		if v == "" {
 			missing = append(missing, k)
 		}
 	}
+	need := map[string]string{"bastion.url": c.Bastion.URL, "bastion.token_file": c.Bastion.TokenFile,
+		"bastion.pin_sha256": c.Bastion.PinSHA256, "bastion.sso_provider": c.Bastion.SSOProvider}
+	if c.Bastion.Kind == "adapter" {
+		need = map[string]string{"bastion.adapter_socket": c.Bastion.AdapterSocket}
+	}
+	for k, v := range need {
+		if v == "" {
+			missing = append(missing, k)
+		}
+	}
+	slices.Sort(missing)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%s: missing %s; deploy/edge/install.py writes a complete configuration (compare with "+
 			"the one it wrote)", path, strings.Join(missing, ", "))
@@ -286,12 +305,19 @@ func loadConfig(path string) (*Config, error) {
 	}
 	// The admin API is reached on loopback only (decision 0008), by a literal address:
 	// "localhost" can resolve elsewhere, and a scratch image has no /etc/hosts (AG-19).
-	if c.Bastion.Kind != "warpgate" {
-		return nil, fmt.Errorf("bastion.kind %q: this agent has the warpgate adapter only (decision 0023); "+
-			"another bastion needs its adapter first", c.Bastion.Kind)
+	switch c.Bastion.Kind {
+	case "warpgate":
+	case "adapter":
+		if !strings.HasPrefix(c.Bastion.AdapterSocket, "/") && !filepath.IsAbs(c.Bastion.AdapterSocket) { // the edge's own path rules, or POSIX
+			return nil, fmt.Errorf("bastion.adapter_socket %q: an absolute path, in a directory only the agent and the "+
+				"adapter share", c.Bastion.AdapterSocket)
+		}
+	default:
+		return nil, fmt.Errorf("bastion.kind %q: warpgate (built in) or adapter (a bastion adapter process on "+
+			"adapter_socket, decision 0035)", c.Bastion.Kind)
 	}
-	if u, err := url.Parse(c.Bastion.URL); err != nil || u.Scheme != "https" ||
-		(!c.Lab && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") {
+	if u, err := url.Parse(c.Bastion.URL); c.Bastion.Kind == "warpgate" && (err != nil || u.Scheme != "https" ||
+		(!c.Lab && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1")) {
 		return nil, fmt.Errorf("bastion.url %q: https on 127.0.0.1 or [::1] (the bastion's admin API is loopback only)", c.Bastion.URL)
 	}
 	if c.Mode != agent.Enforce && c.Mode != agent.Shadow {
@@ -355,9 +381,24 @@ func run(args []string, once bool) error {
 	if err != nil {
 		return err
 	}
-	token, err := readSecret(c.Bastion.TokenFile)
-	if err != nil {
-		return err
+	// The bastion: Warpgate built in, or an adapter process on its socket (decision 0035), which must answer before the
+	// agent starts.
+	var bas bastion.Admin
+	system := c.Bastion.Kind
+	if c.Bastion.Kind == "adapter" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		rb, err := remote.Dial(ctx, c.Bastion.AdapterSocket)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("%w; start the bastion adapter first (its compose service), then the agent", err)
+		}
+		bas, system = rb, rb.Product()
+	}
+	token := ""
+	if c.Bastion.Kind == "warpgate" {
+		if token, err = readSecret(c.Bastion.TokenFile); err != nil {
+			return err
+		}
 	}
 	// Both links have ReliKey at both ends (the core's front, the edge's bastion on loopback): hybrid post-quantum key
 	// exchange is required, and a peer without it is refused (decision 0022 A3; model/crypto.yaml F-06, F-07).
@@ -442,16 +483,19 @@ func run(args []string, once bool) error {
 			"credentials, no password SSH, API tokens of at most an hour) and applies no lease; on a trial beside an " +
 			"existing bastion, remove pins.site_key")
 	}
+	if bas == nil {
+		bas = warpgate.Bastion{C: &warpgate.Client{Base: strings.TrimRight(c.Bastion.URL, "/"), Token: token, HTTP: wgHTTP}}
+	}
 	a := &agent.Agent{
 		Pins:     kcedge.Pins{Edge: c.Edge, BundleKey: c.Pins.BundleKey, OfficerKey: c.Pins.OfficerKey, ReleaseKey: c.Pins.ReleaseKey},
-		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, HardenInShadow: hardensInShadow(c), Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		Provider: c.Bastion.SSOProvider, System: system, Mode: c.Mode, HardenInShadow: hardensInShadow(c), Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
 		ActivationFile: filepath.Join(c.StateDir, agent.ActivationName),
 		Lab:            c.Lab,
 		// The composition root is the one place that names products: the clerk speaks the edge protocol (KeyClerk is the
 		// reference clerk), the bastion is the Warpgate adapter (bastion.kind checked above).
 		Clerk: &keyclerk.Client{Base: strings.TrimRight(c.Clerk.URL, "/"), Edge: c.Edge,
 			Rotation: keys, HTTP: kcHTTP, PollHTTP: pollHTTP, Now: clk.Now},
-		Bastion:  warpgate.Bastion{C: &warpgate.Client{Base: strings.TrimRight(c.Bastion.URL, "/"), Token: token, HTTP: wgHTTP}},
+		Bastion:  bas,
 		ClerkTLS: clerkTLS, BastionTLS: bastionTLS,
 		Tick: time.Duration(c.TickSeconds) * time.Second, Pull: time.Duration(c.PullSeconds) * time.Second,
 		Grace: time.Duration(c.GraceSeconds) * time.Second, Wait: wait, MetricsDir: c.MetricsDir,
