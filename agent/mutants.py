@@ -28,8 +28,8 @@ A = Path("internal/apply")
 G = Path("internal/agent")
 MUTANTS = [
     ("the ceiling policy is not run on the tick", G / "agent.go",
-     "kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, kcedge.CeilingPolicyGo)",
-     "kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, nil)"),
+     "kcedge.LiveAt(*rec.Bundle, a.nodePins(), now, start, kcedge.CeilingPolicyGo)",
+     "kcedge.LiveAt(*rec.Bundle, a.nodePins(), now, start, nil)"),
     ("the ceiling refuses no one", K / "ceiling.go",
      "\tif !inside {\n", "\tif false {\n"),
     ("two people may share a username", A / "apply.go",
