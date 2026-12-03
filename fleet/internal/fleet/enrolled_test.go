@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -66,6 +68,21 @@ func (g *enrolRig) open(t *testing.T, name string) enrol.Code {
 		t.Fatal(err)
 	}
 	return code
+}
+
+// postFrom posts as if the front forwarded it from source.
+func (g *enrolRig) postFrom(t *testing.T, path string, body any, source string) int {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, g.srv.URL+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", source)
+	resp, err := g.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
 }
 
 func (g *enrolRig) post(t *testing.T, path string, body any) int {
@@ -138,10 +155,18 @@ func TestAnEdgeReportsOnlyOnceItsSlotIsActivated(t *testing.T) {
 	if _, _, err := g.st.OpenSlot(g.srv.URL, g.pin, "plant-c", enrol.Edge, "basic", admin.Event{Subject: "bob"}, time.Now()); err == nil {
 		t.Fatal("a second slot for an enrolled edge opened: that is a rotation, never a new slot")
 	}
-	// plant-a is configured with its own key; an activation enrolling plant-a under another key takes both out
-	if got := g.report(t, "plant-a", key("plant-a"), 4); got != 204 {
-		t.Fatalf("the configured edge: %d, want 204", got)
+	// plant-a is configured in fleet.json with its own key; in this anchored fleet no officer activated it, so its
+	// reports are refused and the page shows it refused (decision 0032 point 8)
+	if got := g.report(t, "plant-a", key("plant-a"), 4); got != 403 {
+		t.Fatalf("the configured, unactivated edge in an anchored fleet: %d, want 403", got)
 	}
+	if st := standing(g.s.View(), "plant-a"); st != "refused" {
+		t.Fatalf("plant-a's standing %q, want refused", st)
+	}
+	if st := standing(g.s.View(), "plant-c"); st != "" {
+		t.Fatalf("the activated plant-c's standing %q, want none", st)
+	}
+	// an activation enrolling plant-a under another key takes both out
 	codeA := g.open(t, "plant-a")
 	g.post(t, "/fleet/v1/enrol", enrol.Present(codeA, other))
 	if err := g.approve(codeA.Slot, hex.EncodeToString(other.Public().(ed25519.PublicKey))); err != nil {
@@ -197,14 +222,36 @@ func TestTheEnrolmentRouteIsRateLimitedAndASlotClosesAfterRefusals(t *testing.T)
 		t.Fatalf("the right code after %d refusals: %d, want 403 (the slot is closed)", enrol.MaxRefused, got)
 	}
 	got := 0
-	for range MaxPresentPerMinute - enrol.MaxRefused - 1 { // the minute's cap, counting the presentations above
-		got = g.post(t, "/fleet/v1/enrol", enrol.Present(wrong, priv))
+	for i := range MaxPresentPerMinute - enrol.MaxRefused - 1 { // the minute's cap, counting the presentations above
+		other := wrong
+		other.Slot = fmt.Sprintf("nope-%d", i)
+		got = g.postFrom(t, "/fleet/v1/enrol", enrol.Present(other, priv), fmt.Sprintf("192.0.2.%d", i+1))
 	}
 	if got == 429 {
 		t.Fatal("throttled within the cap")
 	}
-	if got = g.post(t, "/fleet/v1/enrol", enrol.Present(wrong, priv)); got != 429 {
+	if got = g.postFrom(t, "/fleet/v1/enrol", enrol.Present(wrong, priv), "198.51.100.1"); got != 429 {
 		t.Fatalf("past the cap: %d, want 429", got)
+	}
+}
+
+// security review 2026-12: one source trickling presentations is throttled on its own, before the fleet-wide cap.
+func TestOneSourceCannotUseUpTheEnrolmentMinute(t *testing.T) {
+	g := newEnrolRig(t)
+	_, priv, _ := ed25519.GenerateKey(nil)
+	junk := enrol.Presentation{Slot: "nope", Key: "00", Secret: "x", Sig: "00"}
+	for i := range MaxPresentPerSource {
+		junk.Slot = fmt.Sprintf("nope-%d", i)
+		if got := g.postFrom(t, "/fleet/v1/enrol", junk, "203.0.113.9"); got == 429 {
+			t.Fatalf("throttled at %d, within the source's cap", i)
+		}
+	}
+	if got := g.postFrom(t, "/fleet/v1/enrol", junk, "203.0.113.9"); got != 429 {
+		t.Fatalf("past the source's cap: %d, want 429", got)
+	}
+	code := g.open(t, "plant-f")
+	if got := g.postFrom(t, "/fleet/v1/enrol", enrol.Present(code, priv), "192.0.2.50"); got == 429 {
+		t.Fatal("another source's real enrolment was throttled by the first source's junk")
 	}
 }
 
@@ -258,4 +305,13 @@ func TestAnEdgeInstalledWithACodeReachesTheFleetAsEnrolled(t *testing.T) {
 	if out, err = run(); err == nil || !strings.Contains(out, "slot already taken") {
 		t.Fatalf("a second key with the same code: %v, %s; want a failure saying the slot is taken", err, out)
 	}
+}
+
+func standing(view []Edge, name string) string {
+	for _, e := range view {
+		if e.Edge == name {
+			return e.Standing
+		}
+	}
+	return "absent"
 }

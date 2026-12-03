@@ -89,8 +89,10 @@ func TestARotationIsPendingUntilAnOfficerApprovesIt(t *testing.T) {
 	g := newEnrolRig(t)
 	old, next := key("plant-a"), key("plant-a's new key")
 	base := time.Now().UnixMilli()
-	if got := g.reportSeq(t, "plant-a", old, base); got != 204 {
-		t.Fatalf("a report before the rotation: %d", got)
+	// in this anchored fleet plant-a is listed in fleet.json but not activated: its reports are refused until an
+	// officer approves its rotation, which activates it (decision 0032 point 8); the handover still goes through
+	if got := g.reportSeq(t, "plant-a", old, base); got != 403 || standing(g.s.View(), "plant-a") != "refused" {
+		t.Fatalf("a report before the rotation: %d, standing %q; want 403, refused", got, standing(g.s.View(), "plant-a"))
 	}
 	if got := g.handover(t, "plant-a", key("a thief"), next); got != 403 || len(g.st.PendingRotations()) != 0 {
 		t.Fatalf("a handover without the old key's signature: %d, %d pending; want 403 and nothing pending", got,
@@ -105,8 +107,8 @@ func TestARotationIsPendingUntilAnOfficerApprovesIt(t *testing.T) {
 	if len(pending) != 1 || pending[0].NewKey != hexKey(next) || pending[0].Facts.Officer != "idp:desk-officer" {
 		t.Fatalf("pending: %+v; want one rotation to the new key, with the desk's statement", pending)
 	}
-	if got := g.reportSeq(t, "plant-a", old, base+1); got != 204 {
-		t.Fatalf("a report with the old key while the rotation waits: %d, want 204", got)
+	if got := g.reportSeq(t, "plant-a", old, base+1); got != 403 {
+		t.Fatalf("a report with the old, unactivated key while the rotation waits: %d, want 403", got)
 	}
 	if got := g.reportSeq(t, "plant-a", next, base+2); got != 403 {
 		t.Fatalf("a report with the new key before the approval: %d, want 403", got)
@@ -120,10 +122,8 @@ func TestARotationIsPendingUntilAnOfficerApprovesIt(t *testing.T) {
 	if got := g.reportSeq(t, "plant-a", old, base+3); got != 403 {
 		t.Fatalf("a report with the old key after the approval: %d, want 403", got)
 	}
-	if got := g.reportSeq(t, "plant-a", next, base+1); got != 403 {
-		t.Fatalf("a replayed sequence under the new key: %d, want 403 (the sequence carries across)", got)
-	}
-	if got := g.reportSeq(t, "plant-a", next, base+4); got != 204 || g.state("plant-a") != "ok" {
+	if got := g.reportSeq(t, "plant-a", next, base+4); got != 204 || g.state("plant-a") != "ok" ||
+		standing(g.s.View(), "plant-a") != "" {
 		t.Fatalf("a report with the new key after the approval: %d, want 204", got)
 	}
 	if len(g.st.PendingRotations()) != 0 {
