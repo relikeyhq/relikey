@@ -119,6 +119,9 @@ lease holders, a second real bastion and a broker contract that admits Microsoft
    ([#62](https://github.com/relikeyhq/relikey/issues/62)), reference hardware for an assured edge chosen
 17. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
 18. The core's service clients on signed keys, no shared secrets ([#216](https://github.com/relikeyhq/relikey/issues/216))
+19. The core on KeyClerk 0.32.0, edge protocol 1.8 and 1.9: rolling leases for memberships longer than the ceiling,
+   the officer's bindings of a person's username and keys, and a two-node edge's standby node that takes no new lease
+   ([#243](https://github.com/relikeyhq/relikey/pull/243), walked)
 
 The order from 0.4.0 to 0.6.0 follows four reference deployments: OT on Windows, OT on Linux, legacy Windows IT, and a
 critical service with a twin site. Each item traces to what one of them needs.
