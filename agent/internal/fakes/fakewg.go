@@ -92,6 +92,18 @@ func (w *Warpgate) AddUser(username, description string) string {
 	return id
 }
 
+// SetDescription changes a user's description the way an operator could, behind the agent's back.
+func (w *Warpgate) SetDescription(username, description string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for id, u := range w.users {
+		if u.Username == username {
+			u.Description = description
+			w.users[id] = u
+		}
+	}
+}
+
 // OpenSession starts a session for a user on a target, as a sign-in would.
 func (w *Warpgate) OpenSession(username, targetID string) (string, error) {
 	w.mu.Lock()

@@ -400,8 +400,11 @@ func TestTheChallengeChecksItsInputs(t *testing.T) {
 	if st.find(a.Nonce) >= 0 || st.find(b.Nonce) < 0 || len(a.Nonce) != 16 {
 		t.Fatal("a new challenge for the same person and target did not replace the old one")
 	}
-	for range 8 {
-		NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 10, k.line)
+	for range p.withDefaults().ChallengesPerHour { // proved challenges count toward the cap (E-M5)
+		ch, _ := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 10, k.line)
+		if err := Prove(st, c, p, ch.Nonce, k.sign(t, ProofText(p.Edge, p.Node, ch.Nonce), Namespace, FlagUserPresent|FlagUserVerified)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 10, k.line); err == nil ||
 		!strings.Contains(err.Error(), "challenges in the last hour") {
@@ -650,5 +653,72 @@ func TestAChallengeFromBeforeTighterLimitsIsNotGrantedPastThem(t *testing.T) {
 	}
 	if len(st.Grants) != 0 || len(st.Reported) != 0 {
 		t.Fatalf("a refused unlock left a grant: %+v", st.Grants)
+	}
+}
+
+// E-M5 (security review 2026-12): self-service challenges use up only their own hourly cap and never replace the admin's.
+func TestSelfServiceNeverStarvesOrReplacesTheAdminsChallenge(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	k := newSKEd25519(t)
+	admin, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:ann", "plc-ssh", 10, k.line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		ch, err := NewChallenge(st, c, p, rand.Reader, EntrySelf, "op:ann", "plc-ssh", 10, k.line)
+		if err != nil {
+			if !strings.Contains(err.Error(), "self") || i == 0 {
+				t.Fatalf("after %d self-service challenges: %v", i, err)
+			}
+			break
+		}
+		if err := Prove(st, c, p, ch.Nonce, k.sign(t, ProofText(p.Edge, p.Node, ch.Nonce), Namespace, FlagUserPresent|FlagUserVerified)); err != nil {
+			t.Fatal(err)
+		}
+		if i > 100 {
+			t.Fatal("no cap on self-service")
+		}
+	}
+	if st.find(admin.Nonce) < 0 {
+		t.Fatal("a self-service challenge for the same person and target replaced the admin's")
+	}
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:bob", "plc-ssh", 10, k.line); err != nil {
+		t.Fatalf("self-service used up the admin's cap: %v", err)
+	}
+}
+
+// E-M5 (security review 2026-12): challenges nobody proved never count toward the hourly cap; at most MaxUnproven wait per
+// entry, and they lapse after UnprovenLife.
+func TestUnprovedChallengesNeitherCountNorLinger(t *testing.T) {
+	st, c, p := &State{}, fakeClock(), params()
+	k := newSKEd25519(t)
+	for _, who := range []string{"op:ann", "op:bob"} {
+		if _, err := NewChallenge(st, c, p, rand.Reader, EntrySelf, who, "plc-ssh", 10, k.line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntrySelf, "op:cid", "plc-ssh", 10, k.line); err == nil ||
+		!strings.Contains(err.Error(), "wait for their presence proof") {
+		t.Fatalf("a third unproved challenge: %v", err)
+	}
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntrySelf, "op:ann", "plc-ssh", 10, k.line); err != nil {
+		t.Fatalf("replacing a waiting challenge was refused: %v", err)
+	}
+	if _, err := NewChallenge(st, c, p, rand.Reader, EntryAdmin, "op:cid", "plc-ssh", 10, k.line); err != nil {
+		t.Fatalf("self-service's waiting challenges blocked the admin: %v", err)
+	}
+	if len(st.MadeSelf) != 0 || len(st.Made) != 0 {
+		t.Fatalf("unproved challenges counted toward the cap: %d self, %d admin", len(st.MadeSelf), len(st.Made))
+	}
+	c.Advance(UnprovenLife + time.Second)
+	Prune(st, c, p)
+	if len(st.Pending) != 0 {
+		t.Fatalf("unproved challenges outlived %s: %d", UnprovenLife, len(st.Pending))
+	}
+	ch, _ := proven(t, st, c, p, EntrySelf, "op:ann", 10)
+	c.Advance(UnprovenLife + time.Second)
+	Prune(st, c, p)
+	if st.find(ch.Nonce) < 0 || len(st.MadeSelf) != 1 {
+		t.Fatal("a proved challenge lapsed as an unproved one, or was not counted")
 	}
 }

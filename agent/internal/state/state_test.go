@@ -198,3 +198,35 @@ func TestTheEventChainHeadSurvivesARestartAndOnlyRises(t *testing.T) {
 		t.Fatal("an unreadable chain head must refuse to start: the sequence would reuse numbers")
 	}
 }
+
+// The agent's accounts are the store's own: a save of a record read before they were recorded keeps them.
+func TestASaveOfAnOlderRecordKeepsTheAgentsAccounts(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := s.Get()
+	if err := s.AddOwned("user-1"); err != nil {
+		t.Fatal(err)
+	}
+	old.AppliedSerial = 7
+	if err := s.Save(old); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get(); !got.Owned["user-1"] || got.AppliedSerial != 7 {
+		t.Fatalf("after a save of an older record: owned %v, serial %d", got.Owned, got.AppliedSerial)
+	}
+	if err := s.SetOwned(map[string]bool{"user-2": true}); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err = Open(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Get().Owned; len(got) != 1 || !got["user-2"] {
+		t.Fatalf("after a restart: owned %v", got)
+	}
+}

@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"runtime"
@@ -61,6 +62,9 @@ type Record struct {
 	StartBoot int64  `json:"start_boot_ns,omitempty"`
 	// Ended is set when the desk sent a valid ended notice: nothing is live again.
 	Ended bool `json:"ended,omitempty"`
+	// Owned are the bastion accounts the agent manages, by the bastion's id: an account stays the agent's when its
+	// description is changed behind the agent's back (security review 2026-12). Updated when the set changes.
+	Owned map[string]bool `json:"owned_accounts,omitempty"`
 }
 
 // Assignment is what a lease got on the bastion: a role on an account.
@@ -234,10 +238,44 @@ func (s *Store) read(name string, limit int64) ([]byte, error) {
 var ErrFloorDown = errors.New("a floor would go down")
 
 // Save writes r as the next generation, unless r equals the stored record. It refuses to
-// lower any floor.
+// lower any floor. The agent's accounts (Owned) are the store's own: Save keeps the stored set whatever r holds, so a
+// part of a tick that saves a record it read earlier never drops an account recorded since; SetOwned and AddOwned
+// change them.
 func (s *Store) Save(r Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r.Owned = s.rec.Owned
+	return s.save(r)
+}
+
+// SetOwned replaces the agent's accounts (the ids a read of the bastion found to be the agent's).
+func (s *Store) SetOwned(ids map[string]bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rec
+	r.Owned = maps.Clone(ids)
+	if len(r.Owned) == 0 {
+		r.Owned = nil
+	}
+	return s.save(r)
+}
+
+// AddOwned records accounts the agent has just created, before anything else can change them on the bastion.
+func (s *Store) AddOwned(ids ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rec
+	r.Owned = maps.Clone(r.Owned)
+	if r.Owned == nil {
+		r.Owned = map[string]bool{}
+	}
+	for _, id := range ids {
+		r.Owned[id] = true
+	}
+	return s.save(r)
+}
+
+func (s *Store) save(r Record) error {
 	old := s.rec.Floors
 	if r.Floors.Serial < old.Serial || r.Floors.CeilingSerial < old.CeilingSerial ||
 		(old.Newest != "" && r.Floors.Newest < old.Newest) { // fixed-width UTC times sort as strings

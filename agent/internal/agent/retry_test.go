@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"relikey/agent/internal/fakes"
 	"relikey/agent/internal/httpx"
 	"relikey/agent/internal/warpgate"
+	"relikey/agent/pkg/fleetproto"
 )
 
 // flaky is a bastion whose role list fails while fails is above zero (below zero: always), with err.
@@ -145,6 +147,8 @@ func TestAHiccupChangesNothingAndAnOutageFailsClosed(t *testing.T) {
 	f.fails.Store(-1)
 	r.kc.SetLeases(nil, nil)
 	r.eventually("the outage is reported", func() bool { return r.status().ObserveErrors >= 2 })
+	unreadable := func() bool { return slices.Contains(fleetproto.DriftCodes(r.status().Drift), "bastion_unreadable") }
+	r.eventually("the outage reaches the fleet as a code", unreadable)
 	if st := r.status(); st.Executed != before.Executed {
 		t.Fatalf("the agent acted without reading the bastion: %d actions, before %d", st.Executed, before.Executed)
 	}
@@ -153,4 +157,5 @@ func TestAHiccupChangesNothingAndAnOutageFailsClosed(t *testing.T) {
 		_, ok := r.roles("ann")["plc-operator"]
 		return !ok
 	})
+	r.eventually("an answering bastion clears the code", func() bool { return !unreadable() })
 }

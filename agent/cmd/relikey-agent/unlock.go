@@ -13,6 +13,7 @@ import (
 	"os"
 	"time"
 
+	"relikey/agent/internal/agent"
 	"relikey/agent/internal/clock"
 	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/unlock"
@@ -58,8 +59,27 @@ func unlockSetup(c *Config, st *unlock.State) (unlock.Params, error) {
 func unlockFlags(name string) (*flag.FlagSet, *string, *string) {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	cfg := fs.String("config", "/etc/relikey/agent.json", "configuration file")
-	entry := fs.String("entry", unlock.EntryAdmin, "admin (the site admin, in the agent's container) or self (the self-service account)")
-	return fs, cfg, entry
+	entry := &onceString{v: unlock.EntryAdmin}
+	fs.Var(entry, "entry", "admin (the site admin, in the agent's container) or self (the self-service account); given once")
+	return fs, cfg, &entry.v
+}
+
+// onceString is a flag that may be given once: a second -entry is refused, never the last one winning, so a wrapper
+// that appends a person's arguments to its own fixed ones cannot be turned into the admin entry (security review 2026-12
+// 2026-12-01, E-M5).
+type onceString struct {
+	v   string
+	set bool
+}
+
+func (o *onceString) String() string { return o.v }
+
+func (o *onceString) Set(s string) error {
+	if o.set {
+		return errors.New("given more than once: the entry is fixed by the command that runs this")
+	}
+	o.v, o.set = s, true
+	return nil
 }
 
 // unlockRun loads the configuration and runs fn on the unlock state under its lock. The self-service entry works only
@@ -79,6 +99,17 @@ func unlockRun(cfgPath, entry string, fn func(*Config, unlock.Params, *unlock.St
 		}
 		return fn(c, p, st)
 	})
+}
+
+// unlockEnforcing refuses a challenge, proof or grant on a node in shadow mode (security review 2026-12): a spare
+// applies nothing, so a grant there would sit unapplied, reported from a node that 0028 says changes nothing, and
+// come alive at a promotion. Phoned unlock runs on the node that enforces.
+func unlockEnforcing(c *Config) error {
+	if c.Mode != agent.Enforce {
+		return errors.New("this node runs in shadow mode (a spare, or a trial beside the bastion), so it grants no phoned " +
+			"unlock: use the node that enforces, or promote this one first (relikey-agent promote)")
+	}
+	return nil
 }
 
 // entryAllowed refuses the self-service entry unless agent.json turns it on, and any entry it does not know.
@@ -121,6 +152,9 @@ func unlockChallenge(args []string) error {
 		return err
 	}
 	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
+		if err := unlockEnforcing(c); err != nil {
+			return err
+		}
 		ch, err := unlock.NewChallenge(st, clock.System{}, p, rand.Reader, *entry, *person, *target, *minutes, line)
 		if err != nil {
 			return err
@@ -150,6 +184,9 @@ func unlockProve(args []string) error {
 		return err
 	}
 	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
+		if err := unlockEnforcing(c); err != nil {
+			return err
+		}
 		if err := unlock.Prove(st, clock.System{}, p, *nonce, sig); err != nil {
 			return err
 		}
@@ -176,6 +213,9 @@ func unlockGrant(args []string) error {
 		return errors.New("usage: relikey-agent unlock -nonce N -code CODE [-minutes M]")
 	}
 	return unlockRun(*cfg, *entry, func(c *Config, p unlock.Params, st *unlock.State) error {
+		if err := unlockEnforcing(c); err != nil {
+			return err
+		}
 		g, err := unlock.Unlock(st, clock.System{}, p, *entry, *nonce, *code, *minutes)
 		if err != nil {
 			return err
