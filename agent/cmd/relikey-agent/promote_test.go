@@ -330,3 +330,20 @@ func TestAShadowNodeGrantsNoPhonedUnlock(t *testing.T) {
 		t.Fatalf("enforce: %v", err)
 	}
 }
+
+// A node promoted before the promotion floor existed has activation.json and no floor file: the activation's own
+// statement still stops the same statement promoting it again.
+func TestANodePromotedBeforeTheFloorIsNotPromotedAgainByTheSameStatement(t *testing.T) {
+	v := siteSet(t)
+	good := v.statement(t, "a promotion signed by the site key and the node it names")
+	cfg, stateDir, stmt := promoteRig(t, 22, v.SiteKey, good)
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	if err := os.Remove(filepath.Join(stateDir, PromotionFloorName)); err != nil { // an install from before the floor
+		t.Fatal(err)
+	}
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err == nil || !strings.Contains(err.Error(), "newer statement") {
+		t.Fatalf("the same statement promoted a node without a floor again: %v", err)
+	}
+}

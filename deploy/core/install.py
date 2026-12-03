@@ -301,6 +301,11 @@ def upgrade_029_main(argv: list[str]) -> int:
     return 0
 
 
+def on_terminal() -> bool:
+    """Whether the output is a terminal: a first password is shown on the screen, never written to a pipe or a log."""
+    return sys.stdout.isatty()
+
+
 def first_password_main(argv: list[str]) -> int:
     """Show one first person their temporary password, once, with them at the screen; it is then erased from
     people.json, so no one person keeps every first password (security review 2026-12). realm.py first-people checks
@@ -322,6 +327,9 @@ def first_password_main(argv: list[str]) -> int:
                  "it did not reach them, or it no longer works when they first sign in, someone else may have used it: "
                  "do not hand over. Set a new temporary password for them in the broker's admin console with them "
                  "present (Users, Credentials, Reset password, Temporary on), and check with realm.py first-people")
+    if not on_terminal():
+        sys.exit("first-password shows the password on the screen only: run it in a terminal, with the person "
+                 "present, not piped to a file or a log. Nothing was shown or changed.")
     print(f"First password for {p['first_name']} {p['last_name']} ({o.person}), for them alone, shown once:")
     print(f"    {p['password']}")
     print("They sign in at the desk with it at once, set their own password and register their passkey. If it does not "

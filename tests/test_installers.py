@@ -713,6 +713,11 @@ def test_first_password_shown_once(tmp_path, monkeypatch, capsys):
     people = [{"username": "root", "first_name": "Root", "last_name": "Holder", "password": "s3cret-root"},
               {"username": "officer", "first_name": "Officer", "last_name": "Name", "password": "s3cret-off"}]
     (tmp_path / "people.json").write_text(json.dumps(people), encoding="utf-8")
+    with pytest.raises(SystemExit) as piped:     # not a terminal: shown nowhere, erased nowhere
+        mod.first_password_main(["--person", "root"])
+    assert "terminal" in str(piped.value) and "s3cret" not in capsys.readouterr().out
+    assert json.loads((tmp_path / "people.json").read_text(encoding="utf-8"))[0]["password"] == "s3cret-root"
+    monkeypatch.setattr(mod, "on_terminal", lambda: True)
     assert mod.first_password_main(["--person", "root"]) == 0
     assert "s3cret-root" in capsys.readouterr().out
     left = json.loads((tmp_path / "people.json").read_text(encoding="utf-8"))
