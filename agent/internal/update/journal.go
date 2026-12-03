@@ -46,7 +46,8 @@ type Journal struct {
 type Profile interface {
 	// Pull fetches every artefact the manifest names and checks each against its digest. Nothing on the edge changes.
 	Pull(m Manifest) error
-	// Snapshot copies the state a failed gate restores (the agent's state directory, the bastion's volume) under id.
+	// Snapshot copies what a failed gate restores (the agent's configuration, the bastion's volume) under id, and the
+	// agent's state directory beside it for recovery by hand only.
 	Snapshot(id string) error
 	// Switch makes the manifest's release the one that runs. An error wrapping ErrNotStarted says the new release never
 	// started and wrote nothing (no migration ran): the updater then switches back to the release that ran, images
@@ -57,11 +58,11 @@ type Profile interface {
 	// failure of the last check alone wraps ErrDeskUnconfirmed: the updater holds the release and alarms, never rolls
 	// back for it (decision 0032 point 1); every other failure is local and may roll back.
 	Gate(m Manifest) error
-	// Restore switches back to previous and puts back the release-shaped state copied under id (decision 0029 point
-	// 7, amended 2026-12-01): it merges the agent's state so nothing that only grows goes back (floors, the event chain
-	// head, undelivered removals and incidents, unlock lockouts and used nonces, the agent's own accounts take the
-	// later of the copy and the current state), restores the bastion's volume only when the target changed its
-	// schema, and never touches the activation (a promotion survives a rollback).
+	// Restore switches back to previous and puts back the release-shaped part copied under id (decision 0029 point 7,
+	// amended 2026-12-01 and 2026-12-03): the agent's configuration, and the bastion's volume only when the target
+	// changed its schema. It never writes the agent's state directory, where everything only grows or is made again
+	// (floors, the event chain head, undelivered removals and incidents, unlock lockouts and used nonces, the agent's
+	// own accounts, the activation): so nothing is rewound and a promotion survives a rollback.
 	Restore(id string, previous Manifest) error
 }
 

@@ -113,14 +113,19 @@ What changed since draft 3:
      one-way migration) cannot be rolled back automatically and says so at install. CI runs upgrade-then-rollback on
      every release candidate.
      *Amended 2026-12-01 (security review 2026-12):* a restore never takes back what only grows. Restore
-     puts back the release-shaped part of the snapshot (the images, the compose override, the agent's configuration
-     and the state's schema) and merges the agent's state: the bundle and time floors, the event chain head (its
-     sequence numbers), confirmed removals and `lease_ended_early` incidents not yet delivered, unlock lockouts and
-     used nonces, and the accounts the agent records as its own take the later of the snapshot and the current state,
-     never the snapshot's alone. Warpgate's volume is restored only for a target whose own schema changed; the agent
-     then reconciles from the current verified bundle at its first tick, before the gate can pass, so a role or
-     account the restore brought back goes at once. The activation (a promotion, point 10) lives outside every
-     snapshot and no restore removes it: an update rolled back after a promotion leaves the node enforcing.
+     puts back the release-shaped part of the snapshot (the images, the compose override, the agent's configuration)
+     and never writes the agent's state directory: everything in it only grows or is made again (the bundle and time
+     floors, the event chain head and its sequence numbers, confirmed removals and `lease_ended_early` incidents not
+     yet delivered, unlock lockouts and used nonces, the accounts the agent records as its own, the activation). The
+     snapshot keeps a copy of that directory for recovery by hand only. Warpgate's volume is restored only for a
+     target whose own schema changed; the agent then reconciles from the current verified bundle at its first tick,
+     before the gate can pass, so a role or account the restore brought back goes at once. The activation (a
+     promotion, point 10) is in no restore: an update rolled back after a promotion leaves the node enforcing.
+     *Amended 2026-12-03:* the `schema_version` is the `schema` of each state slot. An agent refuses state of a newer
+     schema than its own and says why, rather than read it without the fields it does not know and save it again
+     without them; so a release that changes the schema declares `rollback: none`, and CI's upgrade-then-rollback run
+     fails for one that does not. A rollback that still meets newer state stops the edge with the reason (fails
+     closed) until the newer release runs again.
    - **Compose edge.** Added by this decision: a compose override the updater writes (each image by digest from the
      verified manifest) and the order of the switch: `down` then `up` for pod-wide changes, service by service
      otherwise; an agent-only release never restarts Warpgate. The agent image is published by the release (no local
