@@ -82,3 +82,21 @@ by id and removed at the lease's end; any other is drift.
 - Teleport built from its AGPL-3.0 source: the richest model, but large, and its binaries' licence excludes the target
   customers.
 - The contract only, no adapter until a pilot needs one.
+
+## Amendment, 2026-12-03: the adapter runs out of process
+The Bastion is administered over SSH (`--osh` commands with JSON output). An SSH library in the agent would break
+decision 0026's rule that the agent's dependencies never grow. Running the system `ssh` client would add a binary to
+the edge image. The maintainer chose a third way: the adapter runs as its own process, in its own Go module, and the
+agent reaches it over a local Unix socket with `relikey-bastion-v1` (docs/bastion-adapter-protocol.md):
+- every seam operation is required, and an adapter answers `unsupported` where its bastion has no such thing, which
+  its declaration and documentation state;
+- the error kinds `not_found`, `transient`, `unsupported` and `refused` map to what the agent does with each;
+- whoever can open the socket administers the bastion, so it lives in a directory only the agent and the adapter
+  share;
+- Warpgate's adapter stays built in. The same protocol serves any later out-of-process adapter.
+
+Built: the agent's side (`agent/internal/bastion/remote`, standard library only), a reference server
+(`remotetest`) through which the agent's tests run a lease and its revoke against the fake Warpgate, and
+`bastion.kind: "adapter"` with `adapter_socket`. A bastion without single sign-on leaves `sso_provider` empty, and the
+agent binds no address; people sign in with the key their lease carries (edge protocol 1.9's `ssh_key`). Next: The
+Bastion's adapter module, built and tested against its sandbox image.
