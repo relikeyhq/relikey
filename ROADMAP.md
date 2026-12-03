@@ -97,11 +97,13 @@ Security hardening only, from a security review of the model and the code (decis
 The site as the unit (decisions 0033 to 0037): one appliance per site, access when a site is cut off, RDP and web for
 lease holders, a second real bastion and a broker contract that admits Microsoft Entra ID.
 1. Break-glass, for when no unlock approver can be reached (decision 0031, contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207))
-2. Lease credentials for RDP and web: a Warpgate credential the agent mints and removes (decision 0037)
-3. Cut-off access by dormant leases, decided in the core in advance and woken on site by the person (decision 0034)
-4. SSO bound by the provider's subject, not the e-mail (Warpgate 0.31.1; decision 0036)
-5. A second real bastion behind the seam: The Bastion (decision 0035)
-6. The broker role as a contract; Microsoft Entra ID as the organisation's identity provider (decision 0036)
+2. Lease credentials for RDP and web: a Warpgate credential the agent mints and removes (decision 0037, [#248](https://github.com/relikeyhq/relikey/issues/248))
+3. Cut-off access by dormant leases, decided in the core in advance and woken on site by the person (decision 0034,
+   [#244](https://github.com/relikeyhq/relikey/issues/244))
+4. SSO bound by the provider's subject, not the e-mail (Warpgate 0.31.1; decision 0036, [#247](https://github.com/relikeyhq/relikey/issues/247))
+5. A second real bastion behind the seam: The Bastion (decision 0035, [#245](https://github.com/relikeyhq/relikey/issues/245))
+6. The broker role as a contract; Microsoft Entra ID as the organisation's identity provider (decision 0036,
+   [#246](https://github.com/relikeyhq/relikey/issues/246))
 7. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
 8. The spare's takeover walked on a ReliKey core ([#127](https://github.com/relikeyhq/relikey/issues/127)); phoned unlock switched on
    ([#214](https://github.com/relikeyhq/relikey/issues/214))
