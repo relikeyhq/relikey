@@ -145,7 +145,7 @@ contracts:
     name: Broker sign-in and approval proofs
     provider: broker
     consumer: [clerk, bastion]
-    api: "OIDC; KeyClerk 0003 (SCIM) and 0006 (approvals as signatures)"
+    api: "OIDC, as the broker contract states it (model/broker-contract.yaml, decision 0036: B1 to B17); KeyClerk 0003 (SCIM) and 0006 (approvals as signatures)"
     permission: per KeyClerk 0003
     behaviour: >
       Passkey-only sign-in by default: a person who holds a passkey signs in with it alone, at level 2 (the passkey
@@ -161,7 +161,10 @@ contracts:
       deploy/core/keyclerk.yaml (approvals.proofs: required). tests/test_realm.py checks the flows' shape, the
       levels and the repair of each step (sign_in_flows); the passkey-only property itself is shown against a real
       Keycloak by the lab's sign-in probe (rt_signin.py), not by a test in tests/. Between upgrades the core's broker
-      watch (realm.py watch, read-only) reports any sign-in setting that differs; `realm.py upgrade` repairs it.
+      watch (realm.py watch, read-only) reports any sign-in setting that differs; `realm.py upgrade` repairs it. Since decision 0036 the contract is the broker register
+      (model/broker-contract.yaml): each requirement names who relies on it and Keycloak's binding, and
+      tools/check_model.py fails when a binding's text leaves the code. Microsoft Entra ID is a candidate binding there,
+      unverified.
     status: built
 
   - id: C-11
