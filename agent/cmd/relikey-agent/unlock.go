@@ -65,8 +65,7 @@ func unlockFlags(name string) (*flag.FlagSet, *string, *string) {
 }
 
 // onceString is a flag that may be given once: a second -entry is refused, never the last one winning, so a wrapper
-// that appends a person's arguments to its own fixed ones cannot be turned into the admin entry (security review 2026-12
-// 2026-12-01, E-M5).
+// that appends a person's arguments to its own fixed ones cannot be turned into the admin entry (security review 2026-12).
 type onceString struct {
 	v   string
 	set bool

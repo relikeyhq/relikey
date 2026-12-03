@@ -34,8 +34,8 @@ Warpgate's database replicates a cache, and the election exists only to keep tha
    unlock). A spare kept switched off would grant nothing at takeover until it reached the desk once (0011: nothing is
    live after a reboot until a fresh bundle verifies), which on a cut-off site is exactly when it is needed. The same
    holds after a site power cut that reboots the spare too: on a cut-off site it then serves nothing until the desk's
-   time verifies, and phoned unlock is the path; a UPS for the spare keeps it warm through a short cut (security review 2026-12
-   2026-12-01, E-L6). Taking over is by hand: an
+   time verifies, and phoned unlock is the path; a UPS for the spare keeps it warm through a short cut (security review 2026-12).
+   Taking over is by hand: an
    on-site operator powers the failed node off, gives the spare the site's address, switches its agent to enforce and
    runs `relikey-agent promote` with the site key's promotion statement, which the active node reports as a
    `break_glass` activation (edge protocol 1.5 section 7.3) and the desk records as an incident. The spare serves from

@@ -981,8 +981,7 @@ func TestADescriptionChangedAtOnceDoesNotKeepTheAccount(t *testing.T) {
 	r.eventually("ann's account goes with the lease", func() bool { return r.wg.DescriptionOf("ann") == "" })
 }
 
-// Pulls that keep failing are drift, and the fleet sees the code: the held leases stay in force (security review 2026-12
-// 2026-12-01, E-M7: a filter dropping only bundle pulls left the edge looking healthy).
+// Pulls that keep failing are drift, and the fleet sees the code: the held leases stay in force (security review 2026-12).
 func TestPullsThatKeepFailingAreDriftAndReachTheFleetAsACode(t *testing.T) {
 	r := newRigOff(t, Enforce, func(a *Agent) { a.PullStall = time.Second })
 	r.start()
