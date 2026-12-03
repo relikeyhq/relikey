@@ -56,3 +56,21 @@ func TestTheAgentDrivesABastionThroughTheAdapterSocket(t *testing.T) {
 		return !has && !r.wg.SessionOpen(sid)
 	})
 }
+
+// On a bastion without single sign-on (sso_provider empty, decision 0035), a lease's SSH key is installed on its
+// account and no address is bound; on one with single sign-on, the key is not installed.
+func TestALeaseKeyIsInstalledOnlyWithoutSingleSignOn(t *testing.T) {
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGSwJyjm6RNZ3t3yPEhbXJYI5U1yo7f9RWD1D5dhtoQ3"
+	for _, provider := range []string{"", "keycloak"} {
+		r := newRigTuned(t, func(a *Agent) { a.Provider = provider })
+		l := lease("L-1", time.Now().Add(time.Hour))
+		l.SSHKey = key + " ann@laptop"
+		r.kc.SetLeases([]fakes.FakeLease{l}, nil)
+		r.eventually("ann gets the role", func() bool { _, ok := r.roles("ann")["plc-operator"]; return ok })
+		r.eventually("the applied serial", func() bool { return r.status().AppliedSerial == r.kc.Serial() })
+		keys := r.wg.Keys("ann")
+		if installed := slices.Contains(keys, key); installed != (provider == "") {
+			t.Errorf("provider %q: keys %v", provider, keys)
+		}
+	}
+}

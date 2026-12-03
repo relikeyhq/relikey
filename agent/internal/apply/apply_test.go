@@ -643,3 +643,32 @@ func TestABastionWithoutSingleSignOnBindsNoAddress(t *testing.T) {
 		t.Fatal("an address was bound on a bastion without single sign-on")
 	}
 }
+
+// On a bastion without single sign-on, a lease's SSH key (edge protocol 1.9) is its account's way in: the plan adds it,
+// and a lease without a usable key is drift, never a guess (decision 0035).
+func TestALeaseKeyIsTheWayInWithoutSingleSignOn(t *testing.T) {
+	_, wg := setup(t)
+	o, err := observeAll(wg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann := lease("L-1", "ann", "plc-operator", t0.Add(time.Hour))
+	ann.SSHKey = sshKey("sk-ssh-ed25519@openssh.com", 3) + " ann@laptop"
+	bob := lease("L-2", "bob", "plc-operator", t0.Add(time.Hour))
+	eve := lease("L-3", "eve", "plc-operator", t0.Add(time.Hour))
+	eve.SSHKey = "ssh-dss AAAAB3NzaC1kc3M="
+	d := FromLeases([]kcedge.Lease{ann, bob, eve})
+	d.AddLeaseKeys([]kcedge.Lease{ann, bob, eve})
+	p := Compute(d, o, "")
+	want, _ := normaliseKey(ann.SSHKey)
+	if !slices.ContainsFunc(p.Actions, func(a Action) bool { return a.Kind == AddKey && a.Username == "ann" && a.Key == want }) {
+		t.Fatalf("ann's lease key is not planned: %+v", p.Actions)
+	}
+	if slices.ContainsFunc(p.Actions, func(a Action) bool { return a.Kind == AddKey && a.Username != "ann" }) {
+		t.Fatal("a key was planned for a lease without a usable one")
+	}
+	joined := strings.Join(d.Drift, "\n")
+	if !strings.Contains(joined, "L-2 carries no SSH key") || !strings.Contains(joined, "lease L-3: ssh key type ssh-dss") {
+		t.Fatalf("drift %v", d.Drift)
+	}
+}
