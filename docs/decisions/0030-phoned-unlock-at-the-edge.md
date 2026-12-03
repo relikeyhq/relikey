@@ -6,7 +6,10 @@
 - Date: 2026-11-29
 - Amends: 0008 point 4 (maintainer, 2026-11-29): not assured edges only, but wherever the officer's ceiling allows
   phoned unlock (its `unlock` kind, point 1); and a per-entry lock-out after wrong codes (point 6) instead of a
-  growing delay, counted apart for the admin and the self-service entry so one never locks out the other.
+  growing delay, counted apart for the admin and the self-service entry so one never locks out the other. Also
+  0007 point 3 (basic edges hold no offline grants): an unlock grant is offline access, and a basic edge holds it
+  when its officer's ceiling allows the `unlock` kind (`basic: true`), with the node's own unlock key instead of an
+  assured edge's (security review 2026-12).
 - Builds on: 0006 (working without a network), 0007 (visit windows, the edge's time), 0010 (Keycloak and Warpgate),
   0011 (the agent), 0013 (break-glass), 0028 (the spare's promotion); KeyClerk 0014c (phoned unlock is KeyClerk's)
   and edge protocol 1.6 section 10 (`kc-unlock-v2`). Contract C-08 (`model/contracts.yaml`); issue #27.
@@ -76,8 +79,11 @@ since the last verified bundle"), and its trusted time is then the bare wall clo
    survives a restart of the agent. The nonce is 80 random bits, shown as 16 base32 characters in groups of four,
    checked unused against pending and used challenges. It prints what the person reads to the approver: edge, node
    id (after a takeover the promoted node's), person, target, fingerprint (grouped), nonce, minutes. A new challenge
-   for the same person and target replaces the old one; `unlock-cancel` drops one; at most 10 challenges an hour per
-   node.
+   for the same person and target through the same entry replaces the old one; `unlock-cancel` drops one; at most 10
+   proved challenges an hour per entry on a node. Amended 2026-12-02 (security review 2026-12): a challenge counts
+   toward that cap only once its presence proof is verified, and its life runs from the proof; until then it waits at
+   most 5 minutes and is never read to an approver (the readout follows the proof), and at most two wait per entry. So
+   challenges nobody proved can neither fill the cap nor linger.
 5. **The unlock** takes the nonce and the code (spaces and case ignored) and may lower the minutes (the approver may
    approve less than was asked; the code binds what the approver entered). It refuses while locked out, refuses an
    unknown or expired nonce without counting it, recomputes the code and compares in constant time. A correct code

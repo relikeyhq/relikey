@@ -185,3 +185,18 @@ func TestAWallSetForwardDoesNotOpenALaterStart(t *testing.T) {
 		t.Fatal("a lease that starts in two hours opened on a wall clock set forward six hours")
 	}
 }
+
+// security review 2026-12: a desk time answer before the newest signed time seen is refused.
+func TestADeskTimeBeforeTheNewestSignedTimeIsRefused(t *testing.T) {
+	newest := "2026-12-01T12:00:00Z"
+	at, _ := time.Parse(time.RFC3339, newest)
+	if err := notBeforeNewest(at.Add(-time.Hour), newest); err == nil {
+		t.Fatal("a backdated desk time was taken")
+	}
+	if err := notBeforeNewest(at.Add(-time.Second), newest); err != nil {
+		t.Fatalf("a time within the skew was refused: %v", err)
+	}
+	if err := notBeforeNewest(at.Add(-time.Hour), ""); err != nil {
+		t.Fatalf("no newest yet: %v", err)
+	}
+}

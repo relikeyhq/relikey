@@ -228,3 +228,11 @@ def test_the_first_officers_are_given_the_fleet_role(core, capsys):
     assert "first officer ann: holds fleet-operator" in out and "first officer bob: holds fleet-operator" in out
     assert "first officer cat: not granted fleet-operator" in err and "fleet_page.py --grant cat" in err
 
+
+
+def test_the_front_closes_client_registration_with_the_account_console_and_scim():
+    """Decision 0032 point 7: dynamic client registration is not served on the broker's name."""
+    caddy = (Path(__file__).resolve().parent.parent / "deploy" / "core" / "Caddyfile").read_text(encoding="utf-8")
+    closed = next(line for line in caddy.splitlines() if line.strip().startswith("@closed path"))
+    for p in ("account", "scim", "clients-registrations"):
+        assert f"/realms/{{$REALM}}/{p} " in closed + " " and f"/realms/{{$REALM}}/{p}/*" in closed, p

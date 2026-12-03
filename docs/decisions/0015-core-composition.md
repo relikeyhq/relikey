@@ -2,6 +2,8 @@
 
 - Status: accepted (2026-10-24; the operator delegated the choice to the ReliKey design session, which chose option A
   of three: Caddy in the pod, the organisation's own proxy only, or HAProxy in the pod)
+- Amended by 0032 (2026-12-03): the front refuses dynamic client registration now and serves an allowlist of the
+  broker's paths once a live sign-in probe has listed them.
 - Date: 2026-10-24
 - Builds on: 0005 (the edge only connects out), 0010 (Keycloak and Warpgate), 0012 R-01 (no OpenBao in ReliKey),
   R-03 (a pod of pinned upstream images), R-20 (zot in the core); KeyClerk decision 0015 (the checking signer)

@@ -163,13 +163,16 @@ type Event struct {
 
 // State is everything an unlock keeps, in one file the commands and the tick share (Store).
 type State struct {
-	Pending []Challenge       `json:"pending"`
-	Grants  []Grant           `json:"grants"`
-	Made    []Mark            `json:"made"`              // challenges made, for the hourly cap
-	Granted []Mark            `json:"granted,omitempty"` // grants made, for the policy's unlocks an hour
-	Wrong   map[string][]Mark `json:"wrong"`             // entry -> wrong codes
-	Lockout map[string]Mark   `json:"lockout"`           // entry -> when the lock-out began
-	Events  []Event           `json:"events"`
+	Pending []Challenge `json:"pending"`
+	Grants  []Grant     `json:"grants"`
+	Made    []Mark      `json:"made"` // challenges made through the admin entry, for its hourly cap
+	// MadeSelf: challenges made through the self-service entry, capped on their own so self-service can never use up
+	// the admin's (security review 2026-12)
+	MadeSelf []Mark            `json:"made_self,omitempty"`
+	Granted  []Mark            `json:"granted,omitempty"` // grants made, for the policy's unlocks an hour
+	Wrong    map[string][]Mark `json:"wrong"`             // entry -> wrong codes
+	Lockout  map[string]Mark   `json:"lockout"`           // entry -> when the lock-out began
+	Events   []Event           `json:"events"`
 	// Ceiling is the officer's sealed ceiling of the last verified bundle as the tick saw it (canonical JSON), so the
 	// commands judge a challenge as the tick judges a grant.
 	Ceiling string `json:"ceiling,omitempty"`
@@ -267,7 +270,7 @@ func (st *State) grantsCapped(c clock.Clock, p Params) string {
 var anchor = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}:[^|\x00-\x1f\x7f]{1,200}$`)
 
 // NewChallenge starts an unlock: person (an anchor), target, minutes and the person's security key. A challenge for
-// the same person and target replaces the earlier one. The proof follows (Prove), then the code (Unlock).
+// the same person and target through the same entry replaces the earlier one. The proof follows (Prove), then the code (Unlock).
 func NewChallenge(st *State, c clock.Clock, p Params, rnd io.Reader, entry, person, target string, minutes int, keyLine string) (*Challenge, error) {
 	if err := p.Check(); err != nil {
 		return nil, err
@@ -294,14 +297,20 @@ func NewChallenge(st *State, c clock.Clock, p Params, rnd io.Reader, entry, pers
 	if err != nil {
 		return nil, err
 	}
-	recent := 0
-	for _, m := range st.Made {
-		if since(c, m) < time.Hour {
-			recent++
+	if err := st.capped(c, p, entry); err != nil {
+		return nil, err
+	}
+	// A challenge counts toward the hourly cap once it is proved (Prove); until then it waits at most UnprovenLife, and
+	// at most MaxUnproven wait per entry, so challenges nobody proved cannot fill the cap (security review 2026-12).
+	waiting := 0
+	for _, x := range st.Pending {
+		if x.Entry == entry && !x.Proven && !(x.Person == person && x.Target == target) {
+			waiting++
 		}
 	}
-	if recent >= p.ChallengesPerHour {
-		return nil, fmt.Errorf("%d challenges in the last hour on this node, the most it allows: wait, or cancel one", recent)
+	if waiting >= MaxUnproven {
+		return nil, fmt.Errorf("%d challenges wait for their presence proof through the %s entry on this node, the most "+
+			"it allows: prove one (unlock-prove), cancel one, or wait %s for them to lapse", waiting, entry, UnprovenLife)
 	}
 	if why := st.grantsCapped(c, p); why != "" {
 		return nil, errors.New(why)
@@ -310,11 +319,13 @@ func NewChallenge(st *State, c clock.Clock, p Params, rnd io.Reader, entry, pers
 	if err != nil {
 		return nil, err
 	}
-	st.Pending = slices.DeleteFunc(st.Pending, func(x Challenge) bool { return x.Person == person && x.Target == target })
+	// only a challenge of the same entry is replaced: a self-service one never removes the admin's (E-M5)
+	st.Pending = slices.DeleteFunc(st.Pending, func(x Challenge) bool {
+		return x.Person == person && x.Target == target && x.Entry == entry
+	})
 	ch := Challenge{Nonce: nonce, Entry: entry, Person: person, Target: target, Minutes: minutes, Key: k.Line,
 		Fingerprint: k.Fingerprint(), Made: now(c), MadeAt: c.Now()}
 	st.Pending = append(st.Pending, ch)
-	st.Made = append(st.Made, ch.Made)
 	st.event(c, p, Event{Kind: "challenged", Entry: entry, Person: person, Target: target, Fingerprint: ch.Fingerprint,
 		Nonce: nonce, Minutes: minutes})
 	return &ch, nil
@@ -336,7 +347,44 @@ func Prove(st *State, c clock.Clock, p Params, nonce, armored string) error {
 	if err := VerifyPresence(armored, k, ProofText(p.Edge, p.Node, nonce), p.RequirePIN); err != nil {
 		return err
 	}
+	if st.Pending[i].Proven {
+		return nil // proved already: counted once
+	}
+	if err := st.capped(c, p, st.Pending[i].Entry); err != nil {
+		return err
+	}
 	st.Pending[i].Proven = true
+	st.Pending[i].Made = now(c) // the challenge's life runs from its proof
+	if st.Pending[i].Entry == EntrySelf {
+		st.MadeSelf = append(st.MadeSelf, st.Pending[i].Made)
+	} else {
+		st.Made = append(st.Made, st.Pending[i].Made)
+	}
+	return nil
+}
+
+// MaxUnproven challenges may wait for their presence proof per entry, each at most UnprovenLife (E-M5).
+const (
+	MaxUnproven  = 2
+	UnprovenLife = 5 * time.Minute
+)
+
+// capped refuses when the entry's proved challenges of the last hour reach the cap.
+func (st *State) capped(c clock.Clock, p Params, entry string) error {
+	made := st.Made
+	if entry == EntrySelf {
+		made = st.MadeSelf
+	}
+	recent := 0
+	for _, m := range made {
+		if since(c, m) < time.Hour {
+			recent++
+		}
+	}
+	if recent >= p.ChallengesPerHour {
+		return fmt.Errorf("%d proved challenges in the last hour through the %s entry on this node, the most it allows: "+
+			"wait", recent, entry)
+	}
 	return nil
 }
 
@@ -494,7 +542,12 @@ func (st *State) prune(c clock.Clock, p Params) {
 		st.Lockout = map[string]Mark{}
 	}
 	alive := func(m Mark, life time.Duration) bool { return m.Boot == c.BootID() && c.Boot()-m.Up < life }
-	st.Pending = slices.DeleteFunc(st.Pending, func(x Challenge) bool { return !alive(x.Made, p.ChallengeLife) })
+	st.Pending = slices.DeleteFunc(st.Pending, func(x Challenge) bool {
+		if !x.Proven {
+			return !alive(x.Made, min(UnprovenLife, p.ChallengeLife))
+		}
+		return !alive(x.Made, p.ChallengeLife)
+	})
 	live := Live(st, c)
 	st.Grants = slices.DeleteFunc(st.Grants, func(g Grant) bool {
 		if slices.ContainsFunc(live, func(l Grant) bool { return l.Nonce == g.Nonce }) {
@@ -505,6 +558,7 @@ func (st *State) prune(c clock.Clock, p Params) {
 		return true
 	})
 	st.Made = slices.DeleteFunc(st.Made, func(m Mark) bool { return since(c, m) >= time.Hour })
+	st.MadeSelf = slices.DeleteFunc(st.MadeSelf, func(m Mark) bool { return since(c, m) >= time.Hour })
 	st.Granted = slices.DeleteFunc(st.Granted, func(m Mark) bool { return since(c, m) >= time.Hour })
 	for e, ms := range st.Wrong {
 		st.Wrong[e] = slices.DeleteFunc(ms, func(m Mark) bool { return since(c, m) >= time.Hour })

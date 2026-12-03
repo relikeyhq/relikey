@@ -88,8 +88,10 @@ docker group. `--lab` puts both pods on the host network: never in production.
            --root "First Last <root@example>" --officer "First Last <officer@example>" \
            --keyclerk-src ../keyclerk --engine docker --lab
 
-2. **The first people.** The root holder and the officer sign in at the desk (`https://desk.lab:8443`) with the
-   temporary passwords in `deploy/secrets/people.json`, set their own and register a passkey; then delete that file.
+2. **The first people.** Each first person, alone at the screen, gets their temporary password once from
+   `python deploy/core/install.py first-password --person <username>`, signs in at the desk (`https://desk.lab:8443`)
+   at once, sets their own and registers a passkey. `realm.py first-people` checks the hand-over; then delete
+   `deploy/secrets/people.json`.
 3. **Register the edge at the broker** (on the core): `python deploy/core/add_edge.py --edge plant-a --warpgate-url
    https://plant-a.lab:8888`.
 4. **The edge.** It prints the edge's enrolment key, and the compose command to start it:

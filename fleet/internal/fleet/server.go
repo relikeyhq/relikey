@@ -37,20 +37,53 @@ type Server struct {
 	mu     sync.Mutex
 	window time.Time // the enrolment route's current minute, and the presentations taken in it
 	tried  int
+	// bySource and bySlot count the minute's presentations per source address and per slot, checked before the
+	// fleet-wide cap (security review 2026-12)
+	bySource map[string]int
+	bySlot   map[string]int
 }
 
 // MaxPresentPerMinute caps presentations on the enrolment route for the whole fleet: a code is single-use and
-// enrolment is rare, so beyond it the route answers 429 and the installer retries later.
-const MaxPresentPerMinute = 20
+// enrolment is rare, so beyond it the route answers 429 and the installer retries later. A source address and a slot
+// each get at most MaxPresentPerSource and MaxPresentPerSlot of them, counted first, so one source cannot use up the
+// fleet's minute.
+const (
+	MaxPresentPerMinute = 20
+	MaxPresentPerSource = 10
+	MaxPresentPerSlot   = 5
+)
 
-func (s *Server) allowPresent() bool {
+// allowPresent counts one presentation from source (for slot, when known) and says whether it may be tried.
+func (s *Server) allowPresent(source, slot string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if now := s.Now(); now.Sub(s.window) >= time.Minute {
-		s.window, s.tried = now, 0
+	if now := s.Now(); now.Sub(s.window) >= time.Minute || s.bySource == nil {
+		s.window, s.tried, s.bySource, s.bySlot = now, 0, map[string]int{}, map[string]int{}
+	}
+	s.bySource[source]++
+	if s.bySource[source] > MaxPresentPerSource {
+		return false
+	}
+	if slot != "" {
+		s.bySlot[slot]++
+		if s.bySlot[slot] > MaxPresentPerSlot {
+			return false
+		}
 	}
 	s.tried++
 	return s.tried <= MaxPresentPerMinute
+}
+
+// sourceOf is the client address the front put first in X-Forwarded-For (the fleet listens on the pod's loopback,
+// behind the front alone), else the connection's address.
+func sourceOf(r *http.Request) string {
+	if f := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); f != "" {
+		return f
+	}
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return h
+	}
+	return r.RemoteAddr
 }
 
 // keys are the edges' report keys: the configured ones and those enrolled by code. A name both list with different
@@ -83,6 +116,63 @@ func (s *Server) keys() map[string]ed25519.PublicKey {
 	return out
 }
 
+// reportKeys are the keys reports are verified with: keys, less, once the fleet is anchored, an edge listed in
+// fleet.json that no officer has activated (decision 0032 point 8, security review 2026-12 C-L4: write access to the
+// fleet's secrets directory added an edge). An officer activates one by enrolling it by code or by approving its key
+// rotation with a passkey (#26); the rotation's handover is still verified with keys, so that path stays open.
+func (s *Server) reportKeys() map[string]ed25519.PublicKey {
+	out := s.keys()
+	if s.Admin == nil || s.Admin.Anchor() == "" {
+		return out
+	}
+	for name, k := range out {
+		if !s.activated(name, k) {
+			delete(out, name)
+			s.warn("fleet.json:"+name, fmt.Errorf("edge %s is listed in fleet.json but not activated in the anchored "+
+				"officer registry: its reports are refused. Enrol it by code, or have an officer approve its key "+
+				"rotation; or remove it from fleet.json", name))
+		}
+	}
+	return out
+}
+
+// activated says whether an officer's passkey stands behind the key the fleet holds for an edge: an active slot with
+// that key, or an approved rotation to it.
+func (s *Server) activated(name string, k ed25519.PublicKey) bool {
+	h := hex.EncodeToString(k)
+	if e, ok := s.Admin.Enrolled()[name]; ok && e == h {
+		return true
+	}
+	for _, r := range s.Admin.ApprovedRotations() {
+		if r.Edge == name && r.NewKey == h {
+			return true
+		}
+	}
+	return false
+}
+
+// View is the inventory as the routes and the page show it, each edge with its standing (decision 0032 point 8).
+func (s *Server) View() []Edge {
+	view := s.Inv.View()
+	if s.Admin == nil {
+		return view
+	}
+	anchored := s.Admin.Anchor() != ""
+	held := s.keys()
+	for i, e := range view {
+		k, ok := held[e.Edge]
+		switch {
+		case ok && s.activated(e.Edge, k):
+			view[i].Standing = ""
+		case anchored:
+			view[i].Standing = "refused"
+		default:
+			view[i].Standing = "unanchored"
+		}
+	}
+	return view
+}
+
 // Held is the key (hex) the fleet holds for an edge now: what its reports must be signed with.
 func (s *Server) Held(edge string) (string, bool) {
 	k, ok := s.keys()[edge]
@@ -112,7 +202,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "a signed report: {report, signature}", http.StatusBadRequest)
 			return
 		}
-		rep, err := fleetproto.Verify(signed, s.keys())
+		rep, err := fleetproto.Verify(signed, s.reportKeys())
 		if err == nil {
 			err = s.Inv.Know(rep.Edge) // an edge enrolled by code joins the inventory with its first verified report
 		}
@@ -133,13 +223,17 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "enrolment is not set up on this fleet", http.StatusNotFound)
 			return
 		}
-		if !s.allowPresent() {
-			http.Error(w, "too many presentations: try again in a minute", http.StatusTooManyRequests)
-			return
-		}
 		var p enrol.Presentation
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&p); err != nil {
+			if !s.allowPresent(sourceOf(r), "") { // a malformed body counts toward its source too
+				http.Error(w, "too many presentations: try again in a minute", http.StatusTooManyRequests)
+				return
+			}
 			http.Error(w, "a presentation: {slot, key, secret, sig}", http.StatusBadRequest)
+			return
+		}
+		if !s.allowPresent(sourceOf(r), p.Slot) {
+			http.Error(w, "too many presentations: try again in a minute", http.StatusTooManyRequests)
 			return
 		}
 		switch err := s.Admin.Present(p, r.Header.Get("X-Forwarded-For"), s.Now()); {
@@ -182,7 +276,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /fleet/v1/edges", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"basis": "self-reported, not attested (no clerk facts yet)",
-			"edges": s.Inv.View()})
+			"edges": s.View()})
 	})
 	return LoopbackOnly(mux)
 }

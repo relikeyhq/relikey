@@ -52,6 +52,7 @@
 |---|---|---|
 | `-config` | "/etc/relikey/agent.json" | the agent's configuration |
 | `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v2) |
+| `-stale-ok` | false | promote although this node's last verified bundle is older than an hour |
 
 ### relikey-agent targets
 
@@ -307,6 +308,10 @@ python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRA
     python realm.py vendor-link <username> <alias> <subject>
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
+    python realm.py passkey-reset <username>   (a lost passkey: removed, sessions ended, a new one at the next desk sign-in)
+    python realm.py first-people <people.json>   (before removing the bootstrap admin: each first person's passkeys)
+    python realm.py watch             (the broker watch: the protected settings every WATCH_EVERY s, read-only)
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
-    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
+    python realm.py setup-on          (turn the setup client on for the next edge, vendor or fleet step, as an admin)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off,
 ```
