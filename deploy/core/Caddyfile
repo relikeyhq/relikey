@@ -22,6 +22,13 @@
 # and the static resources its pages load. Not the admin console, not the admin API, not the master realm.
 https://{$BROKER_HOST}:8443 {
 	import tls_core
+	# Not the account console (people do not manage their own sign-in methods, contract C-05) and not SCIM (KeyClerk
+	# calls it on the pod's loopback): closed here as well as in the realm (realm.py). Not dynamic client registration
+	# either (decision 0032 point 7; the realm's policies refuse it too). An allowlist follows a live sign-in probe.
+	@closed path /realms/{$REALM}/account /realms/{$REALM}/account/* /realms/{$REALM}/scim /realms/{$REALM}/scim/* /realms/{$REALM}/clients-registrations /realms/{$REALM}/clients-registrations/*
+	handle @closed {
+		respond 404
+	}
 	@realm path /realms/{$REALM} /realms/{$REALM}/* /resources/*
 	handle @realm {
 		reverse_proxy 127.0.0.1:8080

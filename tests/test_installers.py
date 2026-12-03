@@ -704,3 +704,22 @@ def test_config_reads_an_agent_json_this_user_cannot_read_through_the_engine(tmp
     assert calls[-1][:3] == ["podman", "unshare", "cat"]
     assert json.loads(mod.read_agent_json("docker"))["edge"] == "plant-a"
     assert calls[-1][:3] == ["docker", "run", "--rm"] and calls[-1][-2:] == ["cat", "/s/agent.json"]
+
+
+def test_first_password_shown_once(tmp_path, monkeypatch, capsys):
+    """security review 2026-12: each first password is shown once, to its person, then erased from people.json."""
+    mod = installer("core", tmp_path, monkeypatch)
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: None)
+    people = [{"username": "root", "first_name": "Root", "last_name": "Holder", "password": "s3cret-root"},
+              {"username": "officer", "first_name": "Officer", "last_name": "Name", "password": "s3cret-off"}]
+    (tmp_path / "people.json").write_text(json.dumps(people), encoding="utf-8")
+    assert mod.first_password_main(["--person", "root"]) == 0
+    assert "s3cret-root" in capsys.readouterr().out
+    left = json.loads((tmp_path / "people.json").read_text(encoding="utf-8"))
+    assert "password" not in left[0] and left[0]["shown_at"] and left[1]["password"] == "s3cret-off"
+    with pytest.raises(SystemExit) as again:
+        mod.first_password_main(["--person", "root"])
+    assert "shown once" in str(again.value) and "s3cret" not in str(again.value)
+    with pytest.raises(SystemExit) as stranger:
+        mod.first_password_main(["--person", "nobody"])
+    assert "not one of the first people" in str(stranger.value)
