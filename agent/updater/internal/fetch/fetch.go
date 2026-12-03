@@ -49,6 +49,10 @@ type Result struct {
 var rootFile = regexp.MustCompile(`^([1-9][0-9]{0,18})\.root\.json$`)
 
 // Refresh runs one refresh and replaces the spool with it. Nothing is spooled unless go-tuf accepted the whole refresh.
+// MaxManifest caps a release manifest whatever its signed length says, as the privileged unit does
+// (update.MaxManifest; security review 2026-12, U-C10): a misused targets key cannot make the fetcher download much.
+const MaxManifest = 64 << 10
+
 func Refresh(c Config) (*Result, error) {
 	u, err := url.Parse(c.MetadataURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -119,6 +123,10 @@ func Refresh(c Config) (*Result, error) {
 	for name, tf := range up.GetTopLevelTargets() {
 		if profileOf(tf.Custom) != c.Profile {
 			continue
+		}
+		if tf.Length > MaxManifest {
+			return nil, fmt.Errorf("target %s: its signed length %d is over the %d a manifest may be: not downloaded "+
+				"(the targets key may be misused; the privileged unit refuses it too)", name, tf.Length, MaxManifest)
 		}
 		_, data, err := up.DownloadTarget(tf, "", "")
 		if err != nil {

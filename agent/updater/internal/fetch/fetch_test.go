@@ -341,3 +341,16 @@ func TestTheSwapWaitsForTheSpoolsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAManifestOverTheCapIsNotDownloaded(t *testing.T) {
+	v, _, c, _ := setup(t)
+	v.release(1, map[string][2]string{
+		"relikey-0.5.0-compose.json": {"compose", `{"version":"0.5.0","pad":"` + strings.Repeat("x", MaxManifest) + `"}`},
+	})
+	if _, err := Refresh(c); err == nil || !strings.Contains(err.Error(), "over the") {
+		t.Fatalf("got %v, want the cap's refusal", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.SpoolDir, "targets", "relikey-0.5.0-compose.json")); !os.IsNotExist(err) {
+		t.Fatal("an oversized manifest was spooled")
+	}
+}

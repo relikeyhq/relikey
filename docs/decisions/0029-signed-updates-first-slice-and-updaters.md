@@ -137,7 +137,10 @@ What changed since draft 3:
    - **State and report.** One versioned JSON state per edge; `update-status.json` read by the agent and carried in its
      signed fleet report: root, targets and snapshot versions and the hash of targets, timestamp expiry, installed
      serial, floor, last passed serial, pending serial, rejected serials, last good refresh, stale. Install, rollback,
-     refusal and revocation become events in the evidence chain (0025).
+     refusal and revocation become events in the evidence chain (0025). *Amended 2026-12-03 (security review
+     2026-12, U-C14):* the status file is the updater's word, not authenticated: on compose any process of the pod's
+     user could write it, so the fleet reads it as a claim; a profile with a privileged unit writes it root-owned and
+     the agent checks its owner before reporting it.
    - **The updater itself** is a target; a new updater commits only after a self-check and keeps its previous binary.
 8. **When an install may start, and the gate.** An install waits for live sessions to end (or the operator's explicit
    override), and never runs while an unlock grant or challenge or a declared break-glass use is open. While the desk
