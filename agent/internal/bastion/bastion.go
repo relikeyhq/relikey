@@ -182,6 +182,14 @@ type Declarer interface {
 	Declare(ctx context.Context) (Declaration, error)
 }
 
+// LeaseCredentials is a bastion that can carry a lease credential for protocols without single sign-on in the client,
+// such as RDP, and for web sign-in while the broker is unreachable (decision 0037). Optional: a bastion without it
+// serves those leases no sign-in, which its conformance states. The agent records the returned credential as its own
+// and removes it at the lease's end; every other credential stays drift.
+type LeaseCredentials interface {
+	MintLeasePassword(ctx context.Context, accountID string, protocols []string) (Credential, string, error)
+}
+
 // Hardener is a bastion whose hardening the agent can read and restore. Optional: a bastion without it is reported
 // as unchecked.
 type Hardener interface {
