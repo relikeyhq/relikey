@@ -12,7 +12,7 @@ Every connection ReliKey allows. Only the bastion reaches the legacy zone, and t
 | F-03b | person | proxy | https | 443 | network | Web sign-in, web SSH and RDP, and HTTPS targets; the proxy refuses Warpgate's admin paths under /@warpgate and /_warpgate (decision 0008). |
 | F-03c | proxy | bastion | https | 8888 | loopback | Everything but the admin paths, to Warpgate on the edge's loopback. |
 | F-04 | bastion | front | https | 443 | network | OIDC code exchange and keys for bastion sign-in, at the broker's hostname (edge to core, outbound). |
-| F-05 | clerk | broker | http | 8080 | loopback | Admin and SCIM API (reconciler), OIDC for desk sign-in and approval proofs (core internal; KeyClerk takes plain http to loopback only). |
+| F-05 | clerk | broker | http | 8080 | loopback | Admin and SCIM API (reconciler), OIDC for desk sign-in and approval proofs, and the broker watch's read-only look at the realm every five minutes (realm.py watch, in the clerk's image; decision 0032) (core internal; KeyClerk takes plain http to loopback only). |
 | F-06 | agent | front | https | 443 | network | Pull signed lease bundles, report applied state and drift, deliver one-time lease credentials (edge to core; the edge-facing hostname, which serves the desk's edge routes only). |
 | F-07 | agent | bastion | https | 8888 | loopback | Warpgate admin API on the edge host only - role assignments with expiry, session approvals (C-01, C-02). |
 | F-08 | agent | facade | http | 17170 | loopback | Set and rotate lease credentials through the facade's admin API (lldap http_host on loopback; C-03). Never over the LDAP port the legacy system binds to (the model check refuses a shared port). |
@@ -36,3 +36,6 @@ Every connection ReliKey allows. Only the bastion reaches the legacy zone, and t
 | F-26 | broker | clerk | http | 8091 | loopback | Back-channel logout - the broker tells the desk a session ended (KeyClerk decision 0007). |
 | F-27 | agent | front | https | 443 | network | The edge's signed fleet report (decision 0026) - release, applied serial, drift, profile, link crypto - on the edge-facing name, which routes it to the fleet service; outbound from the edge only. |
 | F-28 | front | fleet | http | 8093 | loopback | The front hands the fleet routes of the edge-facing name to the fleet service. |
+| F-29 | broker | partner-idp | https | 443 | network | The broker to a vendor's own provider (decision 0018) - its discovery, token and key endpoints - for the persons linked to it; outbound from the core. |
+| F-30 | clerk | partner-idp | https | 443 | network | realm.py vendor reads the vendor provider's discovery document once, when an operator adds the provider (the setup step runs in the clerk's image); outbound from the core. |
+| F-31 | clerk | lobby | https | 443 | network | The desk pulls requests from KeyClerk's lobby; outbound from the core, the lobby opens nothing to it. |

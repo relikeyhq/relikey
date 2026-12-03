@@ -3,6 +3,11 @@
 - Status: accepted (maintainer, 2026-11-29), draft 4. Draft 4 re-based draft 3 (2026-11-07) on 0.5.0 and the code
   as it is, after a third adversarial review the same day and the maintainer's answers to its eight questions; the
   maintainer reviewed it part by part and accepted it.
+- Amended by 0032 (2026-12-03): the gate tells a local failure from a remote one, which never rolls back (point 8);
+  a failed switch restores the previous images and the floor must name a target (points 5 and 7); freezes are
+  detected per edge on its own signed reports (point 9); the spare signs its own update status and the units
+  switch one node at a time (point 10); below the floor only by the site operator (point 5); the compose
+  confirmation is a usability guard (point 7).
 - Date: 2026-11-06
 - Changes: 0026 points 2, 7, 8, 11 and 28 for this slice, as listed under Consequences: installs are manual until the
   fleet's director lands; the floor's definition and who may go below it; the updater per profile. Contract C-11:

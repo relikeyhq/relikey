@@ -55,7 +55,7 @@ Lease start: the agent sets the person's facade password to a fresh random value
 - Status: built
 - KeyClerk: KeyClerk 0014 (v0.17.0), docs/keyclerk-edge-interface.md
 
-The agent pulls bundles outbound, refuses a bundle with a lower serial, a wrong signer or past its horizon, and reports what it applied. Past a class horizon it ends that class's leases; visit leases end at their own signed window (decision 0007; fail closed, decision 0005 point 3). Bundle entries outside the edge's ceiling (C-10) are refused. Built and unit-tested (agent internal/kcedge kcedge_test.go: the verifier against KeyClerk's conformance set testdata/edge.json, serial floors, signers and class horizons included, plus fuzzing; internal/state state_test.go: floors only rise; internal/agent agent_test.go: a lease applied and reported, a replayed bundle refused, a lease ended at its own time while the desk is down).
+The agent pulls bundles outbound, refuses a bundle with a lower serial or a wrong signer, and reports what it applied. The horizon refuses no bundle: past a class horizon the agent ends that class's leases; visit leases end at their own signed window (decision 0007; fail closed, decision 0005 point 3). Bundle entries outside the edge's ceiling (C-10) are refused. Built and unit-tested (agent internal/kcedge kcedge_test.go: the verifier against KeyClerk's conformance set testdata/edge.json, serial floors, signers and class horizons included, plus fuzzing; internal/state state_test.go: floors only rise; internal/agent agent_test.go: a lease applied and reported, a replayed bundle refused, a lease ended at its own time while the desk is down).
 
 ## C-06: Pre-staged visit lease
 
@@ -81,11 +81,11 @@ The agent accepts a lease signed to the operator for this edge, inside its windo
 
 - Provider: agent; consumer: person, clerk
 - Interface: challenge shown at the edge; short response code issued by KeyClerk (R-13)
-- Permission: a per-edge unlock key shared by the edge and the core only
+- Permission: a per-node unlock key (kc-unlock-v2, decision 0028), its secret derived by the node and the desk alone
 - Status: needed
 - KeyClerk: KeyClerk 0014c (v0.19.0), docs/keyclerk-edge-interface.md
 
-Single use, bound to edge, person, target, nonce and duration; the approver is a second person; rate-limited and recorded. A wrong code counts toward lock-out. Built in part: the code itself (kc-unlock-v2: the node's P-256 unlock key and the desk's derive the same secret, so nothing secret crosses the network; agent internal/kcedge unlock.go) and the node's unlock-keygen and unlock-code commands, tested against KeyClerk's unlock vectors (kcedge_test.go TestConformanceFamilies). Not yet: the challenge shown at the edge, single use, the rate limit, lock-out and the record.
+Single use, bound to edge, person, target, nonce and duration; the approver is a second person; rate-limited and recorded. A wrong code counts toward lock-out. Built in part: the code itself (kc-unlock-v2: the node's P-256 unlock key and the desk's derive the same secret, so nothing secret crosses the network; agent internal/kcedge unlock.go) and the node's unlock-keygen and unlock-code commands, tested against KeyClerk's unlock vectors (kcedge_test.go TestConformanceFamilies). The challenge at the edge with its presence proof, single use, the rate limits, the lock-out and the record are built too (agent internal/unlock, internal/agent unlock.go, decision 0030); a node in shadow mode grants none.
 
 ## C-09: Break-glass credential
 
@@ -95,7 +95,7 @@ Single use, bound to edge, person, target, nonce and duration; the approver is a
 - Status: needed
 - KeyClerk: KeyClerk 0014 (v0.17.0), docs/keyclerk-edge-interface.md
 
-Use is detected (facade or Warpgate sign-in with the break-glass account), recorded in the hash-chained edge log, rotated as soon as the agent can, and reported to KeyClerk as an incident for review on reconnect. Not built yet: the agent only leaves the break-glass account alone, as every account it did not make (agent internal/apply apply_test.go TestAnUnmanagedUserIsNeverTouched); detection, rotation and the report are to come.
+Proposed (decision 0031, not accepted): use is detected where it can be (a share read through the desk, a custodian's release report, a declaration, or a sign-in with the break-glass account the agent sees), recorded in the hash-chained edge log, rotated as soon as the agent can, and reported to KeyClerk as an incident for review on reconnect; 0031 point 9 states what cannot be detected. Not built yet: the agent only leaves the break-glass account alone, as every account it did not make (agent internal/apply apply_test.go TestAnUnmanagedUserIsNeverTouched); detection, rotation and the report are to come.
 
 ## C-10: Per-edge ceiling
 
@@ -114,7 +114,7 @@ The agent admits only what both the core's signed policy and the ceiling allow (
 - Permission: per KeyClerk 0003
 - Status: built
 
-Passkey-only sign-in by default; approvals are the approver's own fresh sign-in. Warpgate side (decision 0010): one confidential PKCE client per edge with no roles claim (KeyClerk watches its mappers), auto_create_users off, e-mail admin-editable only. KeyClerk's approval proofs (KeyClerk 0006) are off by default there; ReliKey's shipped configuration sets `approvals.proofs: required` (a supported, CI-covered KeyClerk setting, confirmed 2026-10-23). Built as shipped configuration: deploy/core/realm.py (the realm and its passkey sign-in), deploy/core/add_edge.py (the per-edge client), deploy/edge/install.py (auto_create_users off, no roles claim read) and deploy/core/keyclerk.yaml (approvals.proofs: required). No test in tests/ covers it yet.
+Passkey-only sign-in by default: a person who holds a passkey signs in with it alone, at level 2 (the passkey level), which every edge and the fleet page require; the first sign-in's temporary password runs only at the desk, where a person without a passkey registers one (security review 2026-12). Approvals are the approver's own fresh sign-in. Warpgate side (decision 0010): one confidential PKCE client per edge with no roles claim (KeyClerk watches its mappers), auto_create_users off, e-mail admin-editable only. KeyClerk's approval proofs (KeyClerk 0006) are off by default there; ReliKey's shipped configuration sets `approvals.proofs: required` (a supported, CI-covered KeyClerk setting, confirmed 2026-10-23). Built as shipped configuration: deploy/core/realm.py (the realm and its passkey sign-in), deploy/core/add_edge.py (the per-edge client), deploy/edge/install.py (auto_create_users off, no roles claim read) and deploy/core/keyclerk.yaml (approvals.proofs: required). tests/test_realm.py checks the flows' shape, the levels and the repair of each step (sign_in_flows); the passkey-only property itself is shown against a real Keycloak by the lab's sign-in probe (rt_signin.py), not by a test in tests/. Between upgrades the core's broker watch (realm.py watch, read-only) reports any sign-in setting that differs; `realm.py upgrade` repairs it.
 
 ## C-11: Signed updates
 
@@ -123,7 +123,7 @@ Passkey-only sign-in by default; approvals are the approver's own fresh sign-in.
 - Permission: TUF roles apart from the lease key, an offline 2-of-3 root; the edge pins the update root's hash
 - Status: needed
 
-The edge installs only a target its own verifier accepts from the pinned root, whose artefacts hash as named and whose provenance was verified and rebuilt at signing; never a lower serial or a revoked one, never below the floor without the root's threshold or the site operator; manual installs until the fleet's director (#33), which stages rollout by edge group; a failed gate restores the last release and its state (decision 0029).
+The edge installs only a target its own verifier accepts from the pinned root, whose artefacts hash as named and whose provenance was verified and rebuilt at signing; never a lower serial or a revoked one, never below the floor without the site operator at the edge; manual installs until the fleet's director (#33), which stages rollout by edge group. A gate that fails locally restores the last release and its state; no fresh bundle from the desk holds the new release and alarms, never a rollback; a switch that ran no migration restores the previous images whatever the floor. A freeze shows per edge on its own signed reports; on two nodes the spare signs its own update status and the units switch one node at a time (decisions 0029, 0032).
 
 ## C-12: Recording backfill
 

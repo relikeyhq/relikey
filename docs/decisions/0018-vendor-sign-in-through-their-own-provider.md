@@ -27,6 +27,9 @@ account, and a broker that creates accounts on first sign-in lets the provider d
    passkey; a person without one registers it as a required action before any session exists. So every edge keeps one
    sign-in level, passkey-only (KeyClerk session constraints S4). A person with neither a passkey nor that required
    action cannot be linked, and new persons get the registration as a default action.
+   *Amended 2026-12-01 (security review 2026-12):* the registration no longer follows a vendor's sign-in. Whoever holds the person's
+   identity at the vendor would choose the passkey. A person registers it at the desk first, and only a person with a
+   passkey is linked; a linked person without one (removed since) is denied with what to do.
 4. **Access is still a lease.** Signing in decides nothing: what the person reaches is a visit lease or a lease from
    KeyClerk, enforced at the edge.
 5. **Who links.** Until KeyClerk carries the binding (person, provider, subject) in its records and the reconciler
@@ -36,7 +39,10 @@ account, and a broker that creates accounts on first sign-in lets the provider d
 ## Consequences
 - A vendor's engineer uses their own company sign-in plus a passkey on the plant's side; the plant manages no vendor
   password.
-- A compromised vendor provider can sign in only the persons linked to it, and only up to the passkey step.
+- A compromised vendor provider can sign in only the persons linked to it, and only up to the passkey step: the
+  person's own passkey, registered at the desk alone. Until 2026-12-01 the vendor's flow could register that passkey
+  itself (security review 2026-12); a person is now linked only once they hold a passkey, and the vendor's flow denies anyone
+  without one.
 - The vendor's provider learns which of its people sign in to the plant, and when.
 
 ## Residuals

@@ -989,6 +989,69 @@
      "value": "required"
     }
    ]
+  },
+  {
+   "type": "cryptographic-asset",
+   "bom-ref": "link:F-29",
+   "name": "link F-29",
+   "cryptoProperties": {
+    "assetType": "protocol",
+    "protocolProperties": {
+     "type": "tls"
+    }
+   },
+   "properties": [
+    {
+     "name": "relikey:kex",
+     "value": "classical"
+    },
+    {
+     "name": "relikey:policy",
+     "value": "record"
+    }
+   ]
+  },
+  {
+   "type": "cryptographic-asset",
+   "bom-ref": "link:F-30",
+   "name": "link F-30",
+   "cryptoProperties": {
+    "assetType": "protocol",
+    "protocolProperties": {
+     "type": "tls"
+    }
+   },
+   "properties": [
+    {
+     "name": "relikey:kex",
+     "value": "conditional"
+    },
+    {
+     "name": "relikey:policy",
+     "value": "record"
+    }
+   ]
+  },
+  {
+   "type": "cryptographic-asset",
+   "bom-ref": "link:F-31",
+   "name": "link F-31",
+   "cryptoProperties": {
+    "assetType": "protocol",
+    "protocolProperties": {
+     "type": "tls"
+    }
+   },
+   "properties": [
+    {
+     "name": "relikey:kex",
+     "value": "conditional"
+    },
+    {
+     "name": "relikey:policy",
+     "value": "record"
+    }
+   ]
   }
  ]
 }

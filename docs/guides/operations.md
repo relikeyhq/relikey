@@ -178,7 +178,9 @@ only to the targets its leases name: the agent refuses to assign a role that rea
 - **Add:** `add_edge.py` on the core, then the edge's installer, enrolment and `targets.py`: the install guide's steps
   [2 to 5](install.md#2-register-the-edge-at-the-broker).
 - **Make it known to the fleet:** `python deploy/core/fleet_edge.py --edge <name> --key <public key>`; `--remove` forgets
-  it (the inventory drops it too).
+  it (the inventory drops it too). Once the fleet's officer registry is anchored, a listed edge counts only when an
+  officer activated it: enrol it by code (an officer activates the slot) or approve its key rotation; until then the
+  page shows it refused and its reports are not taken (decision 0032 point 8).
 - **End it:** the desk ends an edge (KeyClerk). The agent verifies the sealed notice, removes all access and stays ended:
   to use that edge again, enrol it again. Not covered: removing the edge's client at the broker.
 
@@ -233,10 +235,13 @@ agent's side is built and tested against KeyClerk's reference; the takeover on a
    network: take that as the sign to finish step 1, not as a fault to work around. IPv6 is not yet walked end to end
    (see the issue on IPv6 support).
 4. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
-   takes its reports.
+   knows its key. In an anchored fleet an officer then activates it: open an enrolment slot for the edge on the fleet
+   page and enrol the spare by code with the same key; until then the page shows the edge refused (decision 0032).
 5. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address, and with its old promotion
    record removed (`activation.json` in the agent's state volume), so it needs a new promotion before it may enforce
-   again. A spare refuses enforce mode until its promotion is recorded.
+   again. A spare refuses enforce mode until its promotion is recorded. Leave `promotion-floor` beside it in place: it
+   holds the time of the last statement that promoted this node, so that statement can never promote it again. A
+   spare in shadow mode grants no phoned unlock; the node that enforces does.
 
 Promotion statements are `kc-edge-site-v2` (edge protocol 1.6, KeyClerk 0.29.0): a core on KeyClerk 0.28 makes
 `kc-edge-site-v1`, which this agent no longer accepts as a promotion: the core and the agent move to 0.29 in the

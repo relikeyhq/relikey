@@ -207,7 +207,7 @@ components:
       profile, link crypto - serves the fleet view, and raises the silence alarm. Works with any clerk or none; a clerk
       adds its governance facts. Evidence and governance events only, never device telemetry (0021).
     tier: core
-    image: null             # a static Go binary (relikey-fleet, fleet/), built by agent/build.py; image pin open (R-21)
+    image: null             # a static Go binary (relikey-fleet, fleet/), built by install.py from the signed tag (0032 point 9, R-21)
     version: null
     digest: null
     licence: null
@@ -220,9 +220,10 @@ components:
   - id: mirror
     name: Update mirror
     role: >
-      The image registry mirror in the core that edges pull from, serving only digests named in a signed update
-      manifest whose key is separate from the lease-signing key (decision 0009, RT-19). zot, syncing only the pinned
-      digests; edges never pull from the internet (decision 0012, R-20).
+      The image registry mirror in the core that edges pull from. It serves what it holds (zot, syncing the pinned
+      digests); that an edge takes only digests named in a signed update manifest, whose key is separate from the
+      lease-signing key, is the edge's updater's check (decision 0029, C-11), not the mirror's (security review 2026-12,
+      X5). Edges never pull from the internet (decision 0012, R-20).
     tier: core
     image: ghcr.io/project-zot/zot
     version: "v2.1.22"              # the upstream tag carries the v
@@ -232,6 +233,28 @@ components:
     plane: control
     arch: [amd64, arm64]
     upstream: https://github.com/project-zot/zot
+
+  - id: partner-idp
+    name: Vendor identity provider
+    role: >
+      A vendor's own OpenID provider (decision 0018): its engineers sign in there, then with their own passkey at the
+      broker. External; the broker trusts it for the persons linked to it only.
+    tier: none
+    image: null
+    zone: org
+    plane: control
+    optional: true
+
+  - id: lobby
+    name: KeyClerk lobby
+    role: >
+      KeyClerk's optional request lobby on a box of its own: people outside the desk leave requests there, and the desk
+      pulls them (outbound from the core).
+    tier: none
+    image: null
+    zone: org
+    plane: control
+    optional: true
 
   - id: org-escrow
     name: Organisation escrow

@@ -93,6 +93,9 @@ links:
   F-26: {kex: none, policy: required, ends: [broker, clerk], note: loopback}
   F-27: {kex: hybrid, policy: required, ends: [agent, front], note: as F-06 - the agent refuses a non-hybrid handshake}
   F-28: {kex: none, policy: required, ends: [front, fleet], note: loopback inside the core pod}
+  F-29: {kex: classical, policy: record, ends: [broker JDK, vendor provider], note: "as F-12: the broker's JDK as a TLS client offers no hybrid group; moves with the broker image's JDK"}
+  F-30: {kex: conditional, policy: record, ends: [clerk image Python, vendor provider], note: "realm.py vendor's one discovery fetch; the clerk image's OpenSSL decides the group"}
+  F-31: {kex: conditional, policy: record, ends: [clerk, KeyClerk lobby], note: "KeyClerk's own client and the lobby's TLS decide; not read here"}
 
 # Signed and encrypted formats (KeyClerk's edge interface; KeyClerk owns them, decision 0022 part B).
 formats:

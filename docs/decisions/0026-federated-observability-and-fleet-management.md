@@ -2,6 +2,8 @@
 
 - Status: accepted (operator, 2026-10-25), draft 2 after its red team, on the operator's condition that KeyClerk 0027
   take the red team in (2fa2e25, 4205d60). Nothing built yet.
+- Amended by 0032 (2026-12-03): the external dead-man check verifies each edge's signed report and alarms per
+  edge (point 12); an edge in fleet.json the anchored registry has not activated is refused (point 16).
 - Build state (2026-10-29): the line above was true when accepted; what is built since is in "Build state" below.
 - Date: 2026-10-25
 - Builds on: 0005 (a small edge and a shared core), 0006 (working without a network), 0013 (the witness on site, the

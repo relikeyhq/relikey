@@ -38,6 +38,9 @@ What protects each link, each signed or encrypted format and each long-lived key
 | F-26 | broker | clerk | http | none | required | broker, clerk | loopback |
 | F-27 | agent | front | https | hybrid | required | agent, front | as F-06 - the agent refuses a non-hybrid handshake |
 | F-28 | front | fleet | http | none | required | front, fleet | loopback inside the core pod |
+| F-29 | broker | partner-idp | https | classical | record | broker JDK, vendor provider | as F-12: the broker's JDK as a TLS client offers no hybrid group; moves with the broker image's JDK |
+| F-30 | clerk | partner-idp | https | conditional | record | clerk image Python, vendor provider | realm.py vendor's one discovery fetch; the clerk image's OpenSSL decides the group |
+| F-31 | clerk | lobby | https | conditional | record | clerk, KeyClerk lobby | KeyClerk's own client and the lobby's TLS decide; not read here |
 
 ## Components
 

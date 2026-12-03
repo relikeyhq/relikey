@@ -14,7 +14,7 @@ What ReliKey composes. Each is an upstream image or binary pinned by version (an
 | clerk | KeyClerk | 0.31.2 | EUPL-1.2 | appliance | Governance engine. Decides who may reach what, until when, with whose second key; issues signed lease bundles. |
 | vault | OpenBao |  |  | appliance | The organisation's own OpenBao or Vault, when it runs one, read by Warpgate's secret backend for target credentials; ReliKey ships none (decision 0012, R-01: gaps go upstream, not into a new component). |
 | fleet | ReliKey fleet service |  |  | appliance | Fleet management, ReliKey's own (decision 0026): receives each edge's signed report (outbound from the edge, through the front's edge-facing name), keeps the inventory - last seen, release, applied serial, drift, attested profile, link crypto - serves the fleet view, and raises the silence alarm. Works with any clerk or none; a clerk adds its governance facts. Evidence and governance events only, never device telemetry (0021). |
-| mirror | Update mirror | v2.1.22 | Apache-2.0 | appliance | The image registry mirror in the core that edges pull from, serving only digests named in a signed update manifest whose key is separate from the lease-signing key (decision 0009, RT-19). zot, syncing only the pinned digests; edges never pull from the internet (decision 0012, R-20). |
+| mirror | Update mirror | v2.1.22 | Apache-2.0 | appliance | The image registry mirror in the core that edges pull from. It serves what it holds (zot, syncing the pinned digests); that an edge takes only digests named in a signed update manifest, whose key is separate from the lease-signing key, is the edge's updater's check (decision 0029, C-11), not the mirror's (security review 2026-12, X5). Edges never pull from the internet (decision 0012, R-20). |
 
 ## Edge (next to the legacy system)
 
@@ -34,6 +34,8 @@ What ReliKey composes. Each is an upstream image or binary pinned by version (an
 | person | Person and device |  |  | user | A person with a phishing-resistant key (passkey) on their own device. |
 | org-idp | Organisation identity provider |  |  | org | Optional upstream IdP the broker federates with (OIDC or SAML); its signals only tighten. |
 | org-store | Organisation evidence store |  |  | org | Object storage and log receiver for session recordings and audit events. Required: recordings stream there and the agent backfills what the edge could not deliver (decision 0009). |
+| partner-idp | Vendor identity provider |  |  | org | A vendor's own OpenID provider (decision 0018): its engineers sign in there, then with their own passkey at the broker. External; the broker trusts it for the persons linked to it only. |
+| lobby | KeyClerk lobby |  |  | org | KeyClerk's optional request lobby on a box of its own: people outside the desk leave requests there, and the desk pulls them (outbound from the core). |
 | org-escrow | Organisation escrow |  |  | org | The organisation's password manager holding break-glass values under dual control, as ciphertexts to two custodians (decision 0008); never paper. |
 | org-time | Organisation time and name service |  |  | org | Authenticated time (NTS) and DNS the edge uses while online; offline the time rules of decision 0007 apply. |
 
