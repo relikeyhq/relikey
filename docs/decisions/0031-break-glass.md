@@ -2,7 +2,11 @@
 
 - Status: proposed (draft 2, 2026-11-29). Draft 1 came from a prior-art pass and the maintainer's answers to twelve
   questions; an adversarial review the same day found it unsafe in six places, and draft 2 takes its fixes and the
-  maintainer's answers to its six questions. Next: KeyClerk's comment, then the maintainer's acceptance.
+  maintainer's answers to its six questions. 2026-12-01: a security review found the shares passing the desk in the
+  clear; point 3 now seals each to its custodian's key. 2026-12-02, the maintainer's answers to the same review:
+  the node signs every share and the combine tool checks it (point 2, E-M8), and only the serving node the desk
+  records may rotate, a promoted node first finding the value the device holds (point 11, E-M9). Next: KeyClerk's
+  comment, then the maintainer's acceptance.
 - Date: 2026-11-29
 - Builds on: 0006 (working without a network, no paper recovery), 0007 (profiles), 0008 point 3 (break-glass when the
   edge is dead), 0022 (rotation), 0028 (the spare's break_glass activation), 0030 (phoned unlock); KeyClerk's escrow
@@ -50,14 +54,24 @@ wrong secret without an error (HashiCorp's `Combine` does exactly that).
 2. **Dual control is 2 of 3, and every share fails closed.** For (b), the agent seals the value under a fresh random
    256-bit key (an authenticated cipher, the value padded) and splits that key by Shamir's scheme into three shares,
    any two of which rebuild it. Each share carries the sealed value and its context: format version, edge, system,
-   escrow item, value version, share index, threshold. A corrupted, stale or substituted share fails at combining
-   with a message saying which; the tool never prints a wrong password. The implementation is ReliKey's own, by the
+   escrow item, value version, share index, threshold. The node that made the item signs each share, context and
+   sealed value included, with its own enrolment key (Ed25519), and the signature travels with the share: Shamir's
+   scheme has no integrity of its own, so without it one dishonest custodian could forge a share, or a whole item of
+   two, that combines cleanly (security review 2026-12). A corrupted, stale, substituted or unsigned share, or one
+   signed by a key that is not one of the edge's nodes, fails at combining with a message saying which; the tool
+   never prints a wrong password. The implementation is ReliKey's own, by the
    agent's stdlib-only rule: constant-time field arithmetic, no secret-indexed tables, zero coefficients allowed,
    conformance vectors, and a second independent implementation in the tests. An item counts as **confirmed** when two
    custodians have confirmed their share; the desk keeps an alarm open until the third does (until then the item is
    effectively 2 of 2, which the alarm says).
-3. **Each share lives in its custodian's own vault.** A custodian receives their share through the desk and, when
-   confirming, stores it in their own vault in the organisation's password manager, never in a shared collection.
+3. **Each share lives in its custodian's own vault.** The agent seals each share to its custodian's own offline key
+   (point 1, the key the officer's statement names) before it leaves the edge: an ephemeral X25519 agreement with that
+   key, HKDF-SHA256 over the share's context, AES-256-GCM with the context as associated data (all in Go's standard
+   library). The desk stores and relays sealed shares only and never holds a key that opens one, so a desk, or anyone
+   who takes it over, sees none of the three; a share sealed to another custodian's key fails to open with a message
+   saying whose it is. The custodian opens their share with the code tool and their own key (`relikey break-glass
+   open`, point 4's sibling) and, when confirming, stores it in their own vault in the organisation's password
+   manager, never in a shared collection. A custodian change re-seals to the new set (point 11).
    "Confirmed" means stored there and readable offline: the escrow record keeps each share's fingerprint, and a
    possession check that is not a use (the custodian proves they hold the share without revealing it) runs at each
    drill. Stated limits: the password manager's administrators may be able to recover a member's vault, so the
@@ -66,8 +80,10 @@ wrong secret without an error (HashiCorp's `Combine` does exactly that).
 4. **The combine tool.** `relikey break-glass combine` reads two shares from the terminal (never from arguments,
    files or the network), takes the declaration of use first (point 9), then prints the password once and clears the
    screen. It keeps nothing. It runs on the edge, or as a signed standalone binary (the release's checksums and
-   provenance) placed beforehand on the laptop the site will use and checked at the drill. Shares travel as text in a
-   fixed encoding with a checksum. This is the use of the credential, not a show-once recovery code in 0006's sense:
+   provenance) placed beforehand on the laptop the site will use and checked at the drill. Beside it lie the public
+   keys of the edge's nodes, exported from the desk when the edge is enrolled or a node is replaced, and checked at
+   each drill; the tool verifies each share's signature against them before combining (point 2). Shares travel as
+   text in a fixed encoding with a checksum. This is the use of the credential, not a show-once recovery code in 0006's sense:
    the value is burned the moment it is shown (point 6).
 5. **Rotation: the agent with an adapter, the owner without one.**
    - **With an adapter:** the agent generates the value and sets it over SSH with the adapter's own credential, a
@@ -106,8 +122,16 @@ wrong secret without an error (HashiCorp's `Combine` does exactly that).
     tool works on the site's laptop, codes accepted, rotation verified); monthly rotation where an adapter exists;
     burned age limit 7 days; next-value deadline 24 hours. A site sets its own values in configuration, within floors:
     a drill at least once a year, a rotation at least once a year, never a rotation that skips the confirmed escrow.
-11. **Two nodes, replacement, custodian change.** Only the serving node rotates, and the node is part of the item;
-    a takeover (0028) abandons the other node's pending item. A replaced edge gets a new id, and its items are handed
+11. **Two nodes, replacement, custodian change.** Only the serving node rotates, and the node is part of the item.
+    Rotation is fenced by the takeover itself (security review 2026-12). The desk accepts an escrow, and the
+    confirmations that let a rotation proceed, only from the node its latest recorded promotion (0028, the site key's
+    statement) names as serving, and only for an item that node started; a node whose promotion the desk has
+    superseded is refused with that reason, and stops. A promoted node rotates nothing until it has found the value
+    the device holds: it tries, through the adapter, the pending item's value if it holds it, then the last confirmed
+    item's, and adopts the one the device accepts, which the escrow then marks current; the other is abandoned. If
+    neither is accepted, or the system has no adapter, the system is shown degraded at the desk and in the edge's
+    report, and the owner's path (point 5) sets a new value. A takeover abandons any item still pending on the other
+    node. A replaced edge gets a new id, and its items are handed
     over at the desk. A custodian change re-issues every item of that edge to the new set.
 12. **What blocks it, and what the agent never touches.** Nothing at the edge blocks (b): it lives on the device. (d)
     is judged by the officer's ceiling as its own kind, `custodian_unlock`, denied when the ceiling has none, with its
@@ -123,6 +147,9 @@ wrong secret without an error (HashiCorp's `Combine` does exactly that).
     the edge's report and a custodian entry at the desk; enrolled-key fingerprints per person in the bundle; a drill
     record with its due date; `abandoned` and `degraded` item states; item hand-over on edge replacement; the kind
     named `custodian_unlock` instead of `break_glass`, which KeyClerk already uses for four other things.
+    Added 2026-12-02 (not yet sent): escrow and its confirmations accepted only from the node the latest recorded
+    promotion names, with the refusal's reason; an item adopted by a promoted node marked current and the other
+    abandoned; the edge's node public keys exportable for the combine tool, again after a node is replaced.
 
 ## Consequences
 - C-09's text changes: two paths, 2 of 3, the detection limit, the owner's one view, basic edges included, its api
@@ -145,5 +172,12 @@ wrong secret without an error (HashiCorp's `Combine` does exactly that).
 - **2 of 2.** One absent custodian locks the site out of its own emergency access.
 - **Confirmation only at three.** One slow custodian holds every rotation up.
 - **Shares in a shared collection.** Dual control would equal the password manager's access control.
+- **Shares without the node's signature (draft 2).** Shamir has no integrity: one dishonest custodian could forge a
+  share, or both shares of a fabricated item, and the tool would print a value nobody escrowed (E-M8). A hash of the
+  key in each share stops a wrong pair, not a forged pair.
+- **A takeover freezes rotation until an officer reconciles (E-M9).** Simpler, but break-glass coverage would wait
+  on a person after every takeover; the promoted node can find the device's value itself.
+- **Shares through the desk in the clear (draft 2).** The desk, or whoever takes it over, would see two of three
+  and could combine them; sealed to each custodian's key it sees none.
 - **The next value on disk, wrapped.** Little protection on a basic host; memory with a deadline instead.
 - **Waiting for assured edges (#146).** Puts break-glass at 0.6.0 at the earliest for every current site.
