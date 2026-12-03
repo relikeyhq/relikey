@@ -189,7 +189,7 @@ A site that wants a second box gets a warm spare: a second node of the same edge
 current and changes nothing, until an operator on site makes it the active node. It takes over by hand, in minutes;
 automatic failover is designed (0028 option A) and built only when a site needs it.
 
-A spare needs KeyClerk 0.31.2 at the core, whose desk enrols the second node and the site key through its own changes
+A spare needs KeyClerk 0.32.0 at the core, whose desk enrols the second node and the site key through its own changes
 (`enrol_edge` or `rotate_edge` with `node2` and `site_key`, the site key's pin made with `edge_cli site-pin`). The
 agent's side is built and tested against KeyClerk's reference; the takeover on a ReliKey core is not walked yet.
 
