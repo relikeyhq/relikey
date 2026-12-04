@@ -412,3 +412,20 @@ func TestAnotherKeyUnderTheSameKeyidIsARotation(t *testing.T) {
 		t.Fatalf("state %+v, rotated %v", v.State, v.RootRotatedKeys)
 	}
 }
+
+// security review 2026-12: a targets version fast-forwarded with the old targets key is recoverable once root
+// rotates that key.
+func TestANewTargetsKeyResetsTheTrustedTargetsVersion(t *testing.T) {
+	r := newRepo(t)
+	root := r.rootFile()
+	prior := State{Timestamp: 4, Snapshot: 4, Targets: 1 << 40, SnapshotMeta: map[string]int64{"targets.json": 1 << 40}}
+	r.tgts, r.rootVersion = []signer{ecSigner(t)}, 2
+	r.tsV, r.snV, r.tgV = 5, 5, 2
+	v, err := Verify(root, prior, r.set(r.rootFile()), now)
+	if err != nil {
+		t.Fatalf("a rotated targets key could not recover from a fast-forward: %v", err)
+	}
+	if v.State.Targets != 2 {
+		t.Fatalf("targets version %d", v.State.Targets)
+	}
+}
