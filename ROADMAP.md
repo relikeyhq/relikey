@@ -74,40 +74,76 @@ phoned unlock:
   keys at enrolment. Every unlock is refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge
   protocol 1.7)
 
-The spare's side is built and tested; its takeover is walked in 0.5.0, once KeyClerk 0.30.0's desk can enrol a second
-node and the site key.
+The spare's side is built and tested; its takeover on a ReliKey core is walked in 0.6.0 ([#254](https://github.com/relikeyhq/relikey/issues/254)), now that
+KeyClerk's desk enrols a second node and the site key.
 
 Released 2026-11-30 on KeyClerk 0.29.1 ([#221](https://github.com/relikeyhq/relikey/pull/221)), after a walk of a fresh
 installation on rc.1.
 
-## Next: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
-Break-glass first, then what a first pilot asks for: safe updates, a named person behind a shared legacy account, the
-evidence log, and working offline and on small hardware.
-1. The break-glass credential, for when no unlock approver can be reached (contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207)),
-   first after 0.4.0
-2. The spare's takeover walked on a ReliKey core, once KeyClerk 0.30.0 enrols a second node and the site key
-   ([#127](https://github.com/relikeyhq/relikey/issues/127))
-3. Phoned unlock switched on with KeyClerk 0.30.0's ceiling rules (edge protocol 1.7), and its self-service entry
-   ([#214](https://github.com/relikeyhq/relikey/issues/214))
-4. Signed agent updates, verified on the edge (decision 0029, contract C-11, [#208](https://github.com/relikeyhq/relikey/issues/208), [#151](https://github.com/relikeyhq/relikey/pull/151));
-   staged rollout across a fleet ([#33](https://github.com/relikeyhq/relikey/issues/33))
-5. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
-6. The core's service clients on signed keys, no shared secrets ([#216](https://github.com/relikeyhq/relikey/issues/216))
-7. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
-8. Carried visit leases (contract C-07, [#128](https://github.com/relikeyhq/relikey/issues/128), [#206](https://github.com/relikeyhq/relikey/issues/206))
-9. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
-10. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it
-   ([#62](https://github.com/relikeyhq/relikey/issues/62)), reference hardware for an assured edge chosen
-11. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
+## Done in [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
+The core on KeyClerk 0.31.2 and edge protocol 1.7, the first slice of signed updates, a spare that is safe to take
+over, and the hardening from the security review of 2026-12:
+- Edge protocol 1.7 in the agent and the core on KeyClerk 0.31.2: the officer's ceiling judges each phoned unlock by its
+  unlock rules, the bundle's unlock limits, grants made from a code reported to the desk ([#230](https://github.com/relikeyhq/relikey/pull/230))
+- Signed agent updates, first slice (decision 0029, contract C-11, [#208](https://github.com/relikeyhq/relikey/issues/208)): a standard-library TUF verifier
+  ([#231](https://github.com/relikeyhq/relikey/pull/231)), `relikey-fetch`, the unprivileged fetcher ([#232](https://github.com/relikeyhq/relikey/pull/232)), and `relikey-update`, the privileged unit with its
+  checks and install journal ([#239](https://github.com/relikeyhq/relikey/pull/239)); nothing installs yet
+- The spare (decision 0028, [#127](https://github.com/relikeyhq/relikey/issues/127)): it refuses enforce mode until its promotion is recorded ([#227](https://github.com/relikeyhq/relikey/pull/227)), keeps its
+  own Warpgate hardened in shadow mode ([#235](https://github.com/relikeyhq/relikey/pull/235)), and `install.py site-keys --out` works on a docker edge ([#224](https://github.com/relikeyhq/relikey/pull/224));
+  Option A stays buildable in new work ([#233](https://github.com/relikeyhq/relikey/pull/233)). Its takeover on a ReliKey core is walked in 0.6.0
+- Security hardening from the security review of 2026-12 (decision 0032, [#240](https://github.com/relikeyhq/relikey/pull/240))
+- The edge installer's `config show` and `config set` for `agent.json` ([#228](https://github.com/relikeyhq/relikey/pull/228)); `realm.py vendor` on https and
+  replacing the whole provider configuration ([#226](https://github.com/relikeyhq/relikey/pull/226), [#234](https://github.com/relikeyhq/relikey/pull/234)); the crypto model's F-08 and F-12 measured ([#225](https://github.com/relikeyhq/relikey/pull/225))
 
-## Then: [0.6.0](https://github.com/relikeyhq/relikey/milestone/6)
-What opens the remaining scenarios: offline visits on an attested edge, a second person at the start of a session, and
-an edge that runs natively on a site's own Windows Server.
-1. An assured edge: TPM attestation, which visit leases need ([#146](https://github.com/relikeyhq/relikey/issues/146))
-2. Session-start approval by a second person, from KeyClerk 0.30.0 (edge protocol 1.7, contract C-02, [#147](https://github.com/relikeyhq/relikey/issues/147))
-3. The edge on Windows: Warpgate and the agent as Windows services from a native installer, no containers, on an
+Released 2026-12-04 on KeyClerk 0.31.2 ([#253](https://github.com/relikeyhq/relikey/pull/253)), after a walk of a fresh
+installation on rc.1.
+
+## Next: [0.6.0](https://github.com/relikeyhq/relikey/milestone/6)
+The site as the unit (decisions 0033 to 0037): one appliance per site, access when a site is cut off, RDP and web for
+lease holders, a second real bastion and a broker contract that admits Microsoft Entra ID; then what 0.5.0 left.
+1. The core on KeyClerk 0.32, edge protocols 1.8 and 1.9: rolling leases for memberships longer than the ceiling, the
+   officer's bindings of a person's username and keys, and a two-node edge's standby node that takes no new lease
+   ([#243](https://github.com/relikeyhq/relikey/pull/243)); the core's service clients on signed keys with no shared secrets, and KeyClerk's narrower writer
+   (KeyClerk 0.32.1, [#216](https://github.com/relikeyhq/relikey/issues/216))
+2. The site as the unit: one appliance per site, the core as parent (decision 0033, [#241](https://github.com/relikeyhq/relikey/pull/241))
+3. A second real bastion behind the seam: The Bastion (decision 0035, [#245](https://github.com/relikeyhq/relikey/issues/245))
+4. Single sign-on bound by the provider's subject, not the e-mail, on Warpgate 0.31.1 (decision 0036, [#247](https://github.com/relikeyhq/relikey/issues/247)); the
+   broker role as a contract, Microsoft Entra ID as the organisation's identity provider ([#246](https://github.com/relikeyhq/relikey/issues/246)). Needs KeyClerk's
+   broker contract, and the subject in a lease from KeyClerk 0.33.0
+5. Lease credentials for RDP and web, minted and removed by the agent (decision 0037, [#248](https://github.com/relikeyhq/relikey/issues/248)). Needs KeyClerk 0.33.0
+   to deliver the credential to the person
+6. Cut-off access by dormant leases, decided in the core in advance and woken on site by the person (decision 0034,
+   [#244](https://github.com/relikeyhq/relikey/issues/244)). Needs KeyClerk 0.33.0's dormant leases and their ceiling
+7. Break-glass, for when no unlock approver can be reached (decision 0031, contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207)). Needs KeyClerk
+   0.33.0's escrow and the custodians' shares
+8. The spare's takeover walked on a ReliKey core ([#254](https://github.com/relikeyhq/relikey/issues/254)); phoned unlock switched on, and its self-service entry
+   ([#214](https://github.com/relikeyhq/relikey/issues/214), [#27](https://github.com/relikeyhq/relikey/issues/27))
+9. Signed agent updates installed on the edge (decision 0029, [#208](https://github.com/relikeyhq/relikey/issues/208)), and a staged rollout across a fleet
+   ([#33](https://github.com/relikeyhq/relikey/issues/33)): a fleet updated without a site visit
+10. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
+11. Carried visit leases on an assured edge with TPM attestation (contract C-07, [#128](https://github.com/relikeyhq/relikey/issues/128), [#206](https://github.com/relikeyhq/relikey/issues/206), [#146](https://github.com/relikeyhq/relikey/issues/146)).
+   Needs KeyClerk's conformance vector for a visit outside the offline horizon
+12. Session-start approval by a second person, from KeyClerk 0.30.0 (edge protocol 1.7, contract C-02, [#147](https://github.com/relikeyhq/relikey/issues/147), [#204](https://github.com/relikeyhq/relikey/issues/204))
+13. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
+14. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
+15. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it ([#62](https://github.com/relikeyhq/relikey/issues/62)),
+   reference hardware for an assured edge chosen
+16. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
+17. The edge on Windows: Warpgate and the agent as Windows services from a native installer, no containers, on an
    up-to-date Windows Server in the same enclave as the legacy systems; a decision record sets its trust ceiling first
    ([#81](https://github.com/relikeyhq/relikey/issues/81), behind Warpgate's Windows port)
+
+What 0.6.0 needs from KeyClerk, in the order KeyClerk builds it (agreed 2026-12-04; dates follow):
+- On edge protocol 1.9: 0.32.1, the split writer and signed client keys (item 1); then the broker contract (item 4)
+  and the conformance vector for a visit outside the offline horizon (item 11)
+- 0.33.0, edge protocol 1.10: the subject beside the anchor in a lease (item 4), the delivery of a lease's RDP and web
+  credential (item 5), dormant leases (item 6), break-glass escrow and the custodians' shares (item 7), and the edge's
+  trusted time re-anchored on the desk's answer
+
+## Then: [0.7.0](https://github.com/relikeyhq/relikey/milestone/7) (proposed)
+A second real clerk behind the seam, so the clerk role is not shaped to KeyClerk alone: an open-source IGA, midPoint
+first and Apache Syncope second, issues leases that a ReliKey edge enforces unchanged. A decision record chooses the
+product and where the residue lives; then a built adapter and a live run ([#255](https://github.com/relikeyhq/relikey/issues/255)).
 
 The order from 0.4.0 to 0.6.0 follows four reference deployments: OT on Windows, OT on Linux, legacy Windows IT, and a
 critical service with a twin site. Each item traces to what one of them needs.

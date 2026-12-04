@@ -37,6 +37,157 @@ Releases are semver tags, `v0.1.0` first. A ReliKey release is its pins and its 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
+### Added
+- A TUF metadata verifier for the agent's signed updates (decision 0029, contract C-11), using only the standard
+  library: root chain rotation by key material, timestamp, snapshot and targets with thresholds, expiry and rollback
+  checks, strict canonical JSON, ed25519 and ECDSA P-256 keys. Its vectors agree with python-tuf 6.0.0 on every
+  case. Nothing fetches or installs updates yet.
+- The updater's privileged side reads a refresh from the fetcher's spool directory within limits: each metadata file
+  is capped in size and a refresh carries at most 256 new roots (python-tuf's client bounds), roots come in order
+  without gaps, and only regular files are read, never a symbolic link the fetcher planted. A refresh beyond the
+  limits is refused before any of it is parsed.
+- `relikey-fetch`, the updater's unprivileged fetcher (decision 0029 point 7), in its own module (`agent/updater`) so
+  go-tuf v2 and its dependencies stay out of the agent's: it refreshes the core's mirror over https within the
+  same limits, keeps every root it accepts, downloads its profile's release manifests, and swaps one whole refresh
+  into the spool, which the privileged side reads and verifies again on its own. Not shipped yet.
+- `relikey-update`, the updater's privileged unit (decision 0029 point 7; see `docs/updates.md`): it verifies the
+  spool again from the trusted root, keeps the updater's state (installed release, floor, last release that passed,
+  revocations, rejections) and chooses the newest valid release of its profile above the installed serial, refusing
+  revoked serials and releases that need a newer core. The floor never goes down by the targets key and resets to the
+  installed serial when root rotates that key. The install runs as a journal saved before each step and resumed after a
+  crash; a failed gate rolls back to the last release that passed, or holds at the floor. It writes
+  `update-status.json` for the agent. The release manifest format (`relikey-release-v1`) and the targets role's
+  `relikey` member (floor, revocations) are defined. The compose switch and its gate come next; nothing installs yet.
+- The fetcher and the privileged unit share a lock beside the spool, so the unit never reads a half-swapped spool, and
+  a second fetcher started while one runs leaves at once.
+- The agent speaks edge protocol 1.7 (KeyClerk 0.30.0 and later), and its vectors come from KeyClerk v0.31.2. The
+  officer's ceiling judges each phoned unlock by its unlock rules: persons, roles (through the person's low-class lease
+  for that target), targets, the longest unlock, and whether a basic edge takes one. The bundle's `unlock_limits`
+  shorten the longest grant and cap the node's grants an hour, never loosening the node's own limits. The receipt the
+  person reads back is KeyClerk's construction. The report's `unlocks` member tells the desk about each grant made from
+  a code, until the desk has it with its end.
+- `install.py config show` and `config set KEY=VALUE` change the settings the guides ask for: mode, the site key's
+  pin, the metrics directory, the phoned-unlock options, a key rotation's staged files, and the desk's certificate
+  pin. `agent.json` belongs to the agent's user (0600, a mapped subuid under rootless podman), so the guides' "edit
+  agent.json" steps failed for the installing user on both engines. Each value is checked, the file is written whole
+  and given back to the agent, and the enrolment's keys and pins are never set this way.
+
+### Changed
+- Decision 0028 keeps Option A (two whole edges, both enforcing) ready in new work: new edge state names whether it is
+  per node or per edge, and three needs found on 2026-11-30 join its list (phoned unlock's hourly cap counted per
+  edge, signed updates rolled one node at a time, the cold spare's enforce refusal lifted by A's profile).
+- The crypto model and the CBOM state two links that were unverified, as measured on a lab core and edge. The
+  facade's admin API (F-08) is plain HTTP on loopback; it is not used yet, and contract C-03 chooses lldap's TLS or a
+  stated loopback-only plain link when it is built. The broker's link to an organisation's IdP (F-12) is classical:
+  Keycloak 26.8.2's JDK offers no hybrid group, and x25519 is negotiated even with an IdP that offers hybrid.
+- The core runs KeyClerk 0.31.2 (signed tag 20456c2, edge protocol 1.7). Its desk enrols a high-availability edge's
+  second node and the site key through its own changes (its API contract takes `node2`, `site_key` and `site_pin`),
+  and judges each phoned unlock by the edge's sealed ceiling. Upgrading: upgrade every edge's agent first. An agent
+  before edge protocol 1.7 refuses a ceiling with unlock rules, and with it every lease. Phoned unlock stays off after
+  the upgrade until the edge officer seals a ceiling with unlock rules.
+- KeyClerk's tags carry its policies as source from 0.31 on. The core installer compiles them the way KeyClerk's
+  release does (its pinned OPA, checked by sha256, then each policy checked against its record) before it builds
+  the image, and refuses to build a desk that would lack them. The install needs github.com once for OPA, and an
+  amd64 host.
+- A spare (an agent that pins the site key) refuses to start in enforce mode until its promotion is recorded: before,
+  `"mode": "enforce"` alone made it apply leases beside the active node, with no activation in its report and no
+  incident at the desk. Take over as the operations guide says: promote with the site key's statement, then enforce.
+
+### Fixed
+- `install.py site-keys --out` works on a docker edge. There the front's key belongs to the container's root with mode
+  0600, so the installing user could not read it, and the operator guide's first spare step failed with a permission
+  error. It now reads the key through the engine when it cannot read it directly, and reads everything before it
+  creates the directory, so a refusal leaves nothing to clear.
+
+### Security
+- The edge agent records the Warpgate ids of the accounts it creates: an account whose description is changed on
+  Warpgate stays the agent's, so its lease's end still removes it, and the drift report says the description changed.
+- When no bundle has arrived for 30 minutes although the agent keeps asking, the agent reports it as drift, and the
+  fleet page shows the edge with the code `bundle_pulls_failing`: a revocation made since is not applied there yet.
+  The leases the edge holds stay in force until they end, as before.
+- The core watches its broker between upgrades. A new `watch` service reads the sign-in settings `realm.py upgrade`
+  restores every 5 minutes as a read-only client, logs each difference once, and is unhealthy while it finds any,
+  while the setup client stays on between uses, or while the broker cannot be read. It changes nothing.
+- An edge whose Warpgate cannot be read reports it: the fleet page shows the drift code `bastion_unreadable` until
+  Warpgate answers again (before, only the `observe_errors` counter showed it).
+- The fleet's enrolment route counts presentations per source address and per slot before its fleet-wide cap, so
+  one source can no longer keep every enrolment at 429.
+- The core's README says to recreate the broker after emptying `broker-admin.env`: a running broker keeps the
+  bootstrap admin's password in its environment until then.
+- The core's front no longer serves dynamic client registration on the broker's name, beside the account console and
+  SCIM.
+- Once the fleet's officer registry is anchored, an edge listed in `fleet.json` that no officer has activated (by
+  enrolment by code, or by approving its key rotation) has its reports refused and is shown as refused on the page;
+  before the anchor it is shown as unanchored.
+- The broker's account console is closed (in the realm and at the core's front): a person's passkey, password and
+  linked identities are managed at the desk and by the realm's administrators only. The first sign-in's password works
+  only at the desk, where a new person registers their passkey; every edge's Warpgate client and the fleet page refuse
+  a sign-in below the passkey level, whatever the request asks for. A sign-in without a passkey no longer carries the
+  passkey's level. A passkey sign-in keeps its level for one hour instead of ten. SCIM is no longer reachable through
+  the front. `realm.py upgrade` brings an existing realm to all of it.
+- The realm's setup client is off between uses: adding an edge, a vendor or the fleet page turns it on as the
+  bootstrap admin (or the permanent admin turns it on in the admin console) and turns it off when the step ends. The
+  full setup and `realm.py upgrade` restore the sign-in settings it could weaken and name each one they repaired.
+- The edge refuses a desk time answer earlier than the newest signed time it has seen.
+- A node in shadow mode grants no phoned unlock: use the node that enforces, or promote this one first.
+- `promote` keeps a promotion floor beside the activation, so a node that returned as the spare is never promoted
+  again by the statement that promoted it before.
+- `lab: true` in agent.json is reported as drift (fleet code `lab_mode`), and a release build refuses it unless
+  `RELIKEY_LAB=1` is set as well.
+- The first people are handed over one at a time. `install.py first-password --person <username>` shows one person's
+  temporary password once and erases it from `people.json`; a second request is refused. `realm.py first-people` lists
+  each first person's passkeys with the time each was registered, and exits 1 until each holds exactly one with nothing
+  left to do. The core's README asks for that check before the bootstrap admin is removed.
+- The full setup and `realm.py upgrade` put every step of ReliKey's sign-in flows back to its requirement, remove any
+  step added to them, bind the passkey-only browser flow again, and name each repair.
+- A spare node in shadow mode (one that pins the site key) keeps its own Warpgate hardened: no self-service
+  credentials, no password SSH, API tokens of at most an hour. Before, it only reported them until promoted. It still
+  applies no lease. A node in shadow mode that is not a spare, such as a trial beside an existing bastion, still
+  changes nothing.
+- A spare in enforce mode checks its recorded promotion again at start: the statement must verify against the pinned
+  site key for this edge and name this node, so a hand-written activation no longer lets it enforce. `relikey-agent
+  promote` shows how old the spare's last verified bundle is and refuses one over an hour old unless given
+  `-stale-ok`, so a takeover does not bring back leases revoked while the spare could not pull.
+- Phoned unlock: self-service challenges have their own hourly cap and never replace a challenge the admin made, so
+  self-service can no longer use up or cancel the admin's path; `-entry` may be given only once.
+- Phoned unlock: a challenge counts toward the hourly cap only once its presence proof is verified. Until then it
+  lapses after 5 minutes, and at most two wait per entry, so challenges nobody proved can no longer fill the cap.
+- The updater never rolls back for a gate the desk did not confirm: it holds the new release and alarms. A switch that
+  never started the new release switches back to the one that ran, whatever the floor. A floor naming no target is
+  not taken; a rotated targets key's revocations go with it, and at most 256 are kept. `update-status.json` reports
+  the running serial beside the installed one.
+- The updater caps release manifests at 64 KiB, refuses a target that needs a newer updater or carries unknown
+  fields, orders pre-releases by SemVer, gives up on a held spool lock after 30 seconds, refuses a spool swapped
+  while it is opened, and renews `last_good_refresh` only on a new timestamp. A rotated targets key now resets the
+  trusted targets version, and the floor resets to the last release that passed.
+- The updater checks metadata expiry on its own time: a wall clock set back can no longer make expired update
+  metadata pass, and a clock set forward does not move its record ahead. `update-status.json` reports when the
+  check's time was not the wall clock.
+- `relikey-update init` requires the first root's SHA-256 (`-root-sha256`) and refuses a root file that does not
+  match it.
+- `realm.py vendor` requires https for the organisation's provider whatever the environment: any `KC_URL` used to
+  turn off the issuer's https check, and the discovery document's endpoints were never checked. The issuer and its
+  authorization, token and key endpoints must be https; no redirect is followed and at most 1 MiB is read. A lab
+  with a plain-http provider says so with `RELIKEY_LAB_PLAIN_IDP=1`.
+- Signing out of ReliKey now signs out of a vendor's provider too, when its discovery document names an
+  `end_session_endpoint` (https, like its other endpoints); `realm.py vendor` prints the return address the vendor
+  must allow. Before, the vendor's session outlived the sign-out, and the next person at that browser who chose the
+  vendor was signed in there as the last one (ReliKey's passkey step still held). A provider with no sign-out
+  endpoint is asked for a fresh sign-in every time.
+- `realm.py vendor` run again replaces the provider's whole configuration: settings an earlier setup or a hand edit
+  left (a disabled nonce check, a wide clock skew) no longer survive. A vendor's sign-out address with a query or a
+  fragment is refused, as its issuer is.
+- A vendor's person registers their ReliKey passkey at the desk before they are linked to their company's provider;
+  `realm.py vendor-link` refuses a person without one, and a linked person without a passkey is denied at the vendor
+  sign-in with what to do. A sign-in through the vendor no longer leads to a passkey registration.
+- `realm.py passkey-reset <username>` for a lost passkey: removes it, ends the person's broker sessions and asks for a
+  new one at their next desk sign-in.
+- A visit lease is bounded by the ceiling's offline horizon as a lease is: one that starts after the bundle's issue
+  time plus `max_offline_hours` is not live from that bundle, and one running past it ends there. (Visit leases need
+  an assured edge, so no basic edge was affected.)
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

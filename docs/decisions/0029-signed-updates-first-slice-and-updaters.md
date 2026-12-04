@@ -15,7 +15,9 @@
 - Builds on: 0001 (a distribution), 0006 (working without a network), 0011 (the agent), 0022 (rotation: the update
   root joins the crypto inventory), 0026 (fleet management; point 17 makes the fleet the director), 0028 (the spare),
   0030 (phoned unlock) and 0031 (break-glass, proposed): an update must not take them away; contract C-11.
-- Milestone: 0.5.0, first after 0.4.0 (maintainer, 2026-11-29), beside #33 (the director and staged rollout).
+- Milestone: 0.5.0, first after 0.4.0 (maintainer, 2026-11-29), beside #33 (the director and staged rollout). 0.5.0
+  shipped the verifier, the fetcher and the privileged unit's checks (#231, #232, #239); the install and #33 moved to
+  0.6.0 (2026-12-03).
 - Adversarial reviews: of drafts 1, 2 and 3. Draft 4 answers the third: the premise (C-11 and #33 now share 0.5.0), the
   director's owner, rollback against forward migrations, half-applied installs, who may downgrade, the fetcher's power,
   the compose edge as it really is, CI as a second checker, trusted time, updates during a desk outage, the spare, the
