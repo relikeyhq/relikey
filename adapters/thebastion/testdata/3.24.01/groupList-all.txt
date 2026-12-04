@@ -1,0 +1,11 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> group list
+--------------------------------------------------------------------------------
+~              rkgrp          Owner          GateKeeper          ACLKeeper          Member              -
+
+JSON_OUTPUT={"error_code":"OK","value":{"rkgrp":{"flags":["owner","gatekeeper","aclkeeper","member"]}},"error_message":"OK","command":"groupList"}
+-----------------------------------------------------------------</groupList>---

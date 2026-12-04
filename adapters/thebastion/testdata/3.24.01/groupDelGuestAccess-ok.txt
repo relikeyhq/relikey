@@ -1,0 +1,12 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> remove access from one server of a group from an account
+--------------------------------------------------------------------------------
+
+~ Access to root@10.9.7.7:22 through group rkgrp2 was removed from account rktest8
+
+JSON_OUTPUT={"error_message":"OK","command":"groupDelGuestAccess","value":[{"port":null,"forcePassword":null,"user":null,"comment":null,"userComment":null,"addedBy":"rkadmin","proxyIp":null,"expiry":1796333011,"proxyUser":null,"proxyPort":null,"addedDate":"2026-12-03 20:23:31","ip":"10.9.7.8","forceKey":null}],"error_code":"OK"}
+-------------------------------------------------------</groupDelGuestAccess>---

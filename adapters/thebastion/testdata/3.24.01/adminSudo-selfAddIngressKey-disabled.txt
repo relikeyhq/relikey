@@ -1,0 +1,16 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> launching a bastion command or connection, impersonating another user
+--------------------------------------------------------------------------------
+~ [#] ADMIN SUDO: rkadmin, you'll now impersonate rktest10, this has been logged.
+
+JSON_OUTPUT={"value":null,"error_message":"Sorry rktest10, this plugin has been disabled by policy.","error_code":"KO_PLUGIN_DISABLED","command":null}
+~ 
+~ [!] Sorry rktest10, this plugin has been disabled by policy.
+~ Command exited with status 106
+
+JSON_OUTPUT={"error_message":"Command exited with status 106","error_code":"OK_NON_ZERO_EXIT","command":"adminSudo","value":{"sysret":106,"bytesnb":{"stdout":152,"stderr":66},"stdout":["","JSON__OUTPUT={\"value\":null,\"error_message\":\"Sorry rktest10, this plugin has been disabled by policy.\",\"error_code\":\"KO_PLUGIN_DISABLED\",\"command\":null}"],"stderr":["~ ","~ [!] Sorry rktest10, this plugin has been disabled by policy."],"status":106,"sysret_raw":27136,"coredump":false,"signal":null}}
+-----------------------------------------------------------------</adminSudo>---

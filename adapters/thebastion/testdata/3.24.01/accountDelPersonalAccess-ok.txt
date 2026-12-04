@@ -1,0 +1,12 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> removing personal access to a server from an account
+--------------------------------------------------------------------------------
+
+~ Access to root@10.9.9.9:22 was removed from account rktest1
+
+JSON_OUTPUT={"error_message":"Access to root@10.9.9.9:22 was removed from account rktest1","command":"accountDelPersonalAccess","error_code":"OK","value":{"proxyUser":null,"ip":"10.9.9.9","ttl":null,"port":22,"action":"del","proxyPort":null,"account":"rktest1","user":"root","comment":null,"proxyIp":null}}
+--------------------------------------------------</accountDelPersonalAccess>---

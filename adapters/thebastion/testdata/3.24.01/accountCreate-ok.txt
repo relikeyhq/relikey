@@ -1,0 +1,27 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> create a new bastion account
+--------------------------------------------------------------------------------
+~ Creating group rktest8 with GID 9997...
+~ Creating user rktest8 with UID 9997...
+~ Creating tty group of account...
+~ Adding account to potential supplementary groups...
+~ Creating needed files and directories with proper permissions in home...
+~ Creating some more directories...
+~ Applying proper ownerships...
+~ Adding provided public key in authorized_keys file...
+~ Generating account personal bastion key...
+~ Account successfully created!
+~ Configuring sudoers for this account
+*** Updating account 'rktest8' sudoers shard
+`-> ... rktest8 -> osh-accounts-shard-31
+`-> [[32m OK [0m]
+~ ==> alias fix-my-config-please-missing-bastion-name='ssh rktest8@c1682703c724 -t -- '
+~ To test his access, ask this user to set the above alias in their .bash_aliases, then run `fix-my-config-please-missing-bastion-name --osh info'
+
+
+JSON_OUTPUT={"error_code":"OK","error_message":"OK","command":"accountCreate","value":null}
+-------------------------------------------------------------</accountCreate>---

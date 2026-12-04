@@ -1,0 +1,48 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> account information
+--------------------------------------------------------------------------------
+~ This account has access to the following restricted commands:
+~ (none)
+~ This account is active
+~ This account has no TTL set
+~ This account has been FROZEN by rkadmin (probe)
+~ This account has seen recent-enough activity to not be activity-expired
+~ As a consequence, this account CANNOT connect to this bastion
+~ 
+~ Last seen on Thu 2026-12-03 19:52:32 UTC (00:00:24 ago)
+~ Created on Thu 2026-12-03 19:49:36 UTC (00:03:20 ago)
+~ Created by rkadmin
+~ Created using The Bastion v3.24.01
+~ Creation with the following comment: relikey adapter probe
+~ 
+~ Account egress SSH config:
+~ - (default)
+~ 
+~ This account can only run commands ("osh-only"): no
+~ 
+~ Account PIV-only policy status:
+~ - PIV policy for ingress keys on this account is set to default
+~ - PIV grace period for this account is inactive
+~ - Global PIV policy status is disabled
+~ - As a consequence, PIV policy is inactive for this account
+~ 
+~ Account Multi-Factor Authentication status:
+~ - Additional password authentication is not required for this account
+~ - Additional password authentication bypass is disabled for this account
+~ - Additional password authentication is disabled
+~ - Additional TOTP authentication is not required for this account
+~ - Additional TOTP authentication bypass is disabled for this account
+~ - Additional TOTP authentication is disabled
+~ - PAM authentication bypass is disabled
+~ - Optional public key authentication is disabled
+~ - MFA policy on personal accesses (using personal keys) on egress side is: none
+~ 
+~ - Account is immune to idle counter-measures: no
+~ - Maximum number of days of inactivity before account is disabled: (default)
+
+JSON_OUTPUT={"error_code":"OK","value":{"groups":{},"account_egress_ssh_config":{"type":"default"},"already_seen_before":1,"mfa_totp_required":0,"ingress_piv_grace":{"enabled":0},"mfa_totp_configured":0,"mfa_password_configured":0,"ttl_timestamp":null,"effective_ingress_piv_policy":0,"allowed_commands":[],"ingress_piv_policy":null,"personal_egress_mfa_required":"none","max_inactive_days":null,"mfa_totp_bypass":0,"ingress_piv_enforced":0,"pubkey_auth_optional":0,"freeze_info":{"session":"2230319d3992","by":"rkadmin","timestamp":1796327575,"reason":"probe"},"osh_only":0,"is_expired":0,"idle_ignore":0,"is_ttl_set":0,"can_connect":0,"is_active":1,"last_activity":{"timestamp":1796327576,"datetime_utc":"Thu 2026-12-03 19:52:32 UTC","ago":"00:00:24","datetime_local":"Thu 2026-12-03 19:52:32 UTC"},"mfa_password_bypass":0,"is_ttl_expired":0,"account":"rktest1","creation_information":{"comment":"relikey adapter probe","by":"rkadmin","bastion_version":"3.24.01","datetime_local":"Thu 2026-12-03 19:49:36 UTC","timestamp":1796327376,"datetime_utc":"Thu 2026-12-03 19:49:36 UTC"},"is_frozen":1,"pam_auth_bypass":0,"global_ingress_policy":0,"mfa_password_required":0},"command":"accountInfo","error_message":"OK"}
+---------------------------------------------------------------</accountInfo>---

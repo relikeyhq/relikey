@@ -5,6 +5,8 @@
 #
 # kind: reference  = the shipped, optimised implementation (KeyClerk, Warpgate, ...).
 #       own        = ReliKey's own component, never swapped (the edge agent).
+#       named      = a real product behind a built adapter, measured against it: `satisfies` lists only what was
+#                    measured, so its gaps show in the matrix (decision 0035).
 #       stand-in   = a placeholder that meets the role interface by construction, to prove the contract is agnostic;
 #                    `candidates` names real products that could be assessed and promoted to a named adapter.
 # A stand-in asserts nothing about any real product. Promoting a candidate means assessing it contract by contract.
@@ -45,12 +47,17 @@ adapters:
     candidates: [Teleport]
     notes: "Stand-in bastion. A real promotion needs expiring access grants, a session-approval gate and a
       pre-staged credential path, or an adapter that provides them; re-assess C-01/C-02/C-06."
-  - id: other-bastion-2
+  - id: the-bastion
     role: bastion
-    kind: stand-in
-    satisfies: [C-01, C-02, C-06]
-    candidates: [HashiCorp Boundary]
-    notes: "Second stand-in bastion."
+    kind: named
+    product: The Bastion
+    adapter: adapters/thebastion
+    satisfies: [C-01, C-06]
+    notes: "The Bastion (OVHcloud) 3.24.01, measured on its sandbox (decision 0035): a lease is a guest access with a
+      TTL to each server of a group, which the bastion ends by itself (C-01); a visit lease's ssh-ed25519 key is placed
+      when its account is made, and the access ends at the window's end even when cut off (C-06; sk- keys unverified).
+      No session-approval gate (C-02), no single sign-on. Replaces the stand-in that named HashiCorp Boundary, whose
+      community edition was archived on 2026-10-08."
 
   # --- infra roles (not the operator's substitution focus; one reference adapter each for now) ---
   - id: lldap

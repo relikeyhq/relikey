@@ -16,5 +16,10 @@ that the product does not give.
   credential) has no Teleport equivalent (central short-lived certs). Evidence:
   `a review record kept with the maintainer`.
 
+- `thebastion/` - the bastion role against The Bastion (OVHcloud), a built adapter rather than a
+  measuring one: its own Go module and process behind `relikey-bastion-v1` (decision 0035). In
+  `model/adapters.yaml` it is `the-bastion`, kind `named`: it satisfies C-01 and C-06 as measured
+  on 3.24.01, and lacks C-02 (no session-approval gate). Its README states each gap.
+
 The reference adapters (KeyClerk for clerk, Warpgate for bastion) are the shipped, optimised
 implementations; these stand-in adapters exist to keep the agnosticism claim honest.

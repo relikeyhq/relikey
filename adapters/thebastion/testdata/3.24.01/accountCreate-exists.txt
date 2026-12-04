@@ -1,0 +1,13 @@
+*------------------------------------------------------------------------------*
+|THIS IS A PRIVATE COMPUTER SYSTEM, UNAUTHORIZED ACCESS IS STRICTLY PROHIBITED.|
+|ALL CONNECTIONS ARE LOGGED. IF YOU ARE NOT AUTHORIZED, DISCONNECT NOW.        |
+*------------------------------------------------------------------------------*
+---c1682703c724-------------------------------------------the-bastion-3.24.01---
+=> create a new bastion account
+--------------------------------------------------------------------------------
+
+~ 
+~ [!] The account rktest1 already exists
+
+JSON_OUTPUT={"value":null,"command":"accountCreate","error_message":"The account rktest1 already exists","error_code":"KO_ALREADY_EXISTING"}
+-------------------------------------------------------------</accountCreate>---
