@@ -137,6 +137,11 @@ What 0.6.0 needs from KeyClerk, in the order KeyClerk builds it (agreed 2026-12-
   credential (item 5), dormant leases (item 6), break-glass escrow and the custodians' shares (item 7), and the edge's
   trusted time re-anchored on the desk's answer
 
+## Then: [0.7.0](https://github.com/relikeyhq/relikey/milestone/7) (proposed)
+A second real clerk behind the seam, so the clerk role is not shaped to KeyClerk alone: an open-source IGA, midPoint
+first and Apache Syncope second, issues leases that a ReliKey edge enforces unchanged. A decision record chooses the
+product and where the residue lives; then a built adapter and a live run ([#255](https://github.com/relikeyhq/relikey/issues/255)).
+
 The order from 0.4.0 to 0.6.0 follows four reference deployments: OT on Windows, OT on Linux, legacy Windows IT, and a
 critical service with a twin site. Each item traces to what one of them needs.
 
