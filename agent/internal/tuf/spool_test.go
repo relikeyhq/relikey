@@ -3,6 +3,7 @@
 package tuf
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -162,5 +163,33 @@ func TestTheSpoolIsReadFromTheDirectoryOpened(t *testing.T) {
 	}
 	if _, err := Verify(r.rootFile(), State{}, s, now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReadTarget(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "targets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "targets", url.PathEscape("compose/0.5.0.json")), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := ReadTarget(dir, "compose/0.5.0.json", 10)
+	if err != nil || string(b) != "{}" {
+		t.Fatalf("ReadTarget = %q, %v", b, err)
+	}
+	if _, err := ReadTarget(dir, "compose/0.5.0.json", 1); err == nil {
+		t.Fatal("a manifest longer than its target's length was read")
+	}
+	// a slash in a name is escaped, so the only way up is the parent itself, which os.Root refuses
+	const parent = ".."
+	if _, err := ReadTarget(dir, parent, 1000); err == nil {
+		t.Fatal("the spool's own directory was read as a manifest")
+	}
+	if b, err := ReadTarget(dir, parent+"/targets.json", 1000); err == nil {
+		t.Fatalf("a name with a slash reached outside the spool's targets: %q", b)
+	}
+	if _, err := ReadTarget(dir, "compose/0.6.0.json", 10); err == nil {
+		t.Fatal("a missing manifest was read")
 	}
 }
