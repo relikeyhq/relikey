@@ -95,6 +95,9 @@ over, and the hardening from the security review of 2026-12:
 - The edge installer's `config show` and `config set` for `agent.json` ([#228](https://github.com/relikeyhq/relikey/pull/228)); `realm.py vendor` on https and
   replacing the whole provider configuration ([#226](https://github.com/relikeyhq/relikey/pull/226), [#234](https://github.com/relikeyhq/relikey/pull/234)); the crypto model's F-08 and F-12 measured ([#225](https://github.com/relikeyhq/relikey/pull/225))
 
+Released 2026-12-04 on KeyClerk 0.31.2 ([#253](https://github.com/relikeyhq/relikey/pull/253)), after a walk of a fresh
+installation on rc.1.
+
 ## Next: [0.6.0](https://github.com/relikeyhq/relikey/milestone/6)
 The site as the unit (decisions 0033 to 0037): one appliance per site, access when a site is cut off, RDP and web for
 lease holders, a second real bastion and a broker contract that admits Microsoft Entra ID; then what 0.5.0 left.
