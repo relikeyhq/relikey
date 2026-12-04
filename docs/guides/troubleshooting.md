@@ -28,12 +28,12 @@ Each refusal happens before anything is written, unless it says otherwise.
 | `.../deploy/secrets holds an edge's files (agent.json)` or `holds the core's files (core.env)` | The core and an edge were about to share one `deploy/secrets/`, where both write `front.crt` and `front.key`. Install each from its own checkout of the release; the edge's gets only `warpgate-<edge>.secret` and, with a local CA, `front-ca.crt`. |
 | `give both --cert and --key, or neither for a local CA` | Pass the certificate and its key together, or neither. |
 | `--keyclerk-ref is for a lab only` / `KEYCLERK_IMAGE is set in the environment: unset it` | Only a lab builds another KeyClerk. Unset `KEYCLERK_IMAGE` and drop `--keyclerk-ref`. |
-| `KeyClerk v0.29.0: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
+| `KeyClerk v0.31.2: no good signature from the pinned key` | The KeyClerk clone is not KeyClerk's own repository or lacks its tags. `git fetch --tags` there, then `git tag -v v0.27.0` shows why. |
 | `KeyClerk ... resolves to ..., not the pinned ...; refusing` | A moved tag is never built. `git fetch --tags --force` from KeyClerk's own repository; if it still differs, report it to the maintainers. |
 | `... given more than once: the root holder, the security officer, the edge officer and each --person are different people` | Nobody approves their own powers. Give each role a person with their own e-mail. |
 | `a privileged entitlement needs a separate admin account per person in its group` | The installer does not create admin accounts yet. Seed the entitlement as `elevated`, or add the admin accounts by hand after install. |
 | `the reconciler's dry run did not pass (its output is above), so it does not start` | Nothing was written to the broker. Fix what the output names and run the installer again (it keeps every secret). |
-| `this edge is already installed (... exists)` | Running again would make a new enrolment key and the desk would refuse the edge. Edit `agent.json` to change settings; to re-key on purpose add `--re-key`. |
+| `this edge is already installed (... exists)` | Running again would make a new enrolment key and the desk would refuse the edge. Change settings with `python deploy/edge/install.py config set KEY=VALUE` (`config show` lists them); to re-key on purpose add `--re-key`. |
 | `--bundle-key '...': not 64 lower-case hex characters` (also `--officer-key`) | The agent would refuse to start. Give the desk's bundle key as the core's installer printed it, and the edge officer's public key. |
 | `give exactly one of --desk-ca and --desk-pin` | The agent checks the desk by one of them. The core's installer printed both. |
 | `--sso-issuer and --sso-secret-file go together` | Give both, from the core's `add_edge.py`, or neither. `--sso-ca` only with them. |

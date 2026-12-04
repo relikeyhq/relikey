@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -43,6 +44,7 @@ import (
 	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/keyclerk"
 	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
 	"relikey/agent/internal/warpgate"
 	"relikey/agent/pkg/fleetproto"
 )
@@ -58,7 +60,8 @@ var version = "dev"
 type Config struct {
 	// Required. The edge's id as KeyClerk enrolled it; bundles for another edge are refused.
 	Edge string `json:"edge"`
-	// enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary).
+	// enforce (default) applies the plan to the bastion; shadow only computes and reports it (the canary); a spare
+	// (with pins.site_key) in shadow mode also keeps its bastion hardened.
 	Mode agent.Mode `json:"mode"`
 	// Required. Where the verified bundle, floors and status files live; must be the agent's own, persistent directory.
 	StateDir string `json:"state_dir"`
@@ -81,6 +84,9 @@ type Config struct {
 		OfficerKey string `json:"officer_key"`
 		// Optional. KeyClerk's release key (hex); with it, policy modules must be the ones its signed manifest names.
 		ReleaseKey *string `json:"release_key"`
+		// Optional. The site's physical key (hex), the one the desk holds as the edge's site_key (edge protocol 1.5
+		// section 14): relikey-agent promote checks a promotion statement against it (decision 0028, a spare node).
+		SiteKey string `json:"site_key"`
 	} `json:"pins"`
 	// The clerk role (decision 0023): how the agent reaches the clerk's edge routes, which speak the edge protocol
 	// (outbound only; the core never connects in). KeyClerk is the reference clerk.
@@ -119,6 +125,26 @@ type Config struct {
 		// Optional. https on the clerk's own host: the fleet service's report route, behind the front (decision 0026).
 		URL string `json:"url"`
 	} `json:"fleet"`
+	// Optional: phoned unlock (decision 0030, contract C-08). Off unless key_file and desk_key are set. Every unlock is
+	// refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge protocol 1.7).
+	Unlock struct {
+		// This node's software unlock key (relikey-agent unlock-keygen), mode 0600, owned by the agent's user.
+		KeyFile string `json:"key_file"`
+		// The desk's unlock key from GET /edge-key (unlock_format kc-unlock-v2), pinned at enrolment.
+		DeskKey string `json:"desk_key"`
+		// The longest grant in minutes, 1 to 1440 (default 60); KeyClerk's unlock_max_minutes bounds the code too.
+		MaxMinutes int `json:"max_minutes"`
+		// How long a challenge waits for its code, 10 to 30 minutes (default 15).
+		ChallengeMinutes int `json:"challenge_minutes"`
+		// Wrong codes an hour per entry before the lock-out, 1 to 10 (default 5).
+		WrongPerHour int `json:"wrong_per_hour"`
+		// The lock-out after too many wrong codes, in minutes, at least 10 (default 30).
+		LockoutMinutes int `json:"lockout_minutes"`
+		// Whether the presence proof needs the security key's PIN as well as a touch (default true).
+		RequirePIN *bool `json:"require_pin"`
+		// The forced-command self-service account (decision 0030 point 3); off by default.
+		SelfService bool `json:"self_service"`
+	} `json:"unlock"`
 	// Optional. A directory the agent also writes its metrics to, as relikey-agent.prom (mode 0644, replaced
 	// atomically), for a collector such as node_exporter's textfile collector that must not read state_dir. The agent
 	// serves nothing; a missing or unwritable directory is reported in the status and the log, never stops the agent.
@@ -160,8 +186,21 @@ func main() {
 		err = unlockKeygen(args)
 	case "unlock-code":
 		err = unlockCode(args)
+	case "unlock-challenge":
+		err = unlockChallenge(args)
+	case "unlock-prove":
+		err = unlockProve(args)
+	case "unlock":
+		err = unlockGrant(args)
+	case "unlock-cancel":
+		err = unlockCancel(args)
+	case "unlock-status":
+		err = unlockStatus(args)
 	case "targets":
 		err = targets(args)
+
+	case "promote":
+		err = promote(args)
 	case "version":
 		fmt.Println(versionString())
 	default:
@@ -174,7 +213,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|targets|keygen|pin|statement|cosign|unlock-keygen|unlock-code|version [flags]")
+	fmt.Fprintln(os.Stderr, "usage: relikey-agent run|plan|status|targets|keygen|pin|statement|cosign|unlock-keygen|unlock-code|unlock-challenge|unlock-prove|unlock|unlock-cancel|unlock-status|promote|version [flags]")
 	os.Exit(2)
 }
 
@@ -262,6 +301,15 @@ func loadConfig(path string) (*Config, error) {
 		if _, err := kcedge.PublicKey(k); err != nil {
 			return nil, fmt.Errorf("%s: %w; give the key as the desk operator read it out (the bundle key) or as the "+
 				"edge officer gave it (the officer key)", name, err)
+		}
+	}
+	if c.Pins.SiteKey != "" {
+		if _, err := kcedge.PublicKey(c.Pins.SiteKey); err != nil {
+			return nil, fmt.Errorf("pins.site_key: %w; give the site key's public half as the officer recorded it at the desk", err)
+		}
+		if c.Pins.SiteKey == c.Pins.OfficerKey || c.Pins.SiteKey == c.Pins.BundleKey {
+			return nil, errors.New("pins.site_key: the site key is a key of its own, never the officer's or the bundle " +
+				"key (KeyClerk decision 0027); give the site's physical key")
 		}
 	}
 	return &c, nil
@@ -356,12 +404,21 @@ func run(args []string, once bool) error {
 	if err != nil {
 		return err
 	}
+	// lab waives guards (boot id, time namespace, state directory, loopback bastion): a release build takes it only when
+	// RELIKEY_LAB=1 says so too, and the agent reports it as drift (security review 2026-12)
+	if c.Lab && version != "dev" && os.Getenv("RELIKEY_LAB") != "1" {
+		return errors.New("\"lab\": true in agent.json waives the boot-id, time-namespace, state-directory and " +
+			"loopback-bastion guards, and this is a release build: remove it, or set RELIKEY_LAB=1 as well on a lab box")
+	}
 	store, err := state.Open(c.StateDir, c.Lab)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
 	clk := clock.System{}
+	if err := coldSpareMayEnforce(c); err != nil {
+		return err
+	}
 	if c.Mode == agent.Enforce && !c.Lab && clk.BootID() == "" {
 		// Without a boot id the agent cannot tell a reboot from a wall clock set back, so an
 		// expired lease could come back (AG-3).
@@ -380,9 +437,16 @@ func run(args []string, once bool) error {
 				"container runtime), or use shadow mode", off)
 		}
 	}
+	if hardensInShadow(c) {
+		log.Info("this node pins the site key: in shadow mode it keeps its own bastion hardened (no self-service " +
+			"credentials, no password SSH, API tokens of at most an hour) and applies no lease; on a trial beside an " +
+			"existing bastion, remove pins.site_key")
+	}
 	a := &agent.Agent{
 		Pins:     kcedge.Pins{Edge: c.Edge, BundleKey: c.Pins.BundleKey, OfficerKey: c.Pins.OfficerKey, ReleaseKey: c.Pins.ReleaseKey},
-		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		Provider: c.Bastion.SSOProvider, System: c.Bastion.Kind, Mode: c.Mode, HardenInShadow: hardensInShadow(c), Version: versionString(), Release: releaseString(), Store: store, Clock: clk, Log: log,
+		ActivationFile: filepath.Join(c.StateDir, agent.ActivationName),
+		Lab:            c.Lab,
 		// The composition root is the one place that names products: the clerk speaks the edge protocol (KeyClerk is the
 		// reference clerk), the bastion is the Warpgate adapter (bastion.kind checked above).
 		Clerk: &keyclerk.Client{Base: strings.TrimRight(c.Clerk.URL, "/"), Edge: c.Edge,
@@ -393,6 +457,11 @@ func run(args []string, once bool) error {
 		Grace: time.Duration(c.GraceSeconds) * time.Second, Wait: wait, MetricsDir: c.MetricsDir,
 	}
 	a.Events = os.Stdout // chained JSON lines beside the log, told apart by "specversion" (decision 0025)
+	// phoned unlock (decision 0030), on when both keys are set: the commands and the tick share state_dir
+	if c.Unlock.KeyFile != "" && c.Unlock.DeskKey != "" {
+		a.UnlockDir = c.StateDir
+		a.UnlockSetup = func(st *unlock.State) (unlock.Params, error) { return unlockSetup(c, st) }
+	}
 	if c.Fleet.URL != "" {
 		fu, ferr := url.Parse(c.Fleet.URL)
 		cu, _ := url.Parse(c.Clerk.URL)
@@ -461,7 +530,7 @@ func keygen(args []string) error {
 	seed := make([]byte, ed25519.SeedSize)
 	_, _ = rand.Read(seed)
 	// Created 0600 from the start and never over an existing key: a key edges pinned
-	// must be restored, not replaced (KeyClerk red team H7).
+	// must be restored, not replaced (KeyClerk Adversarial review H7).
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err

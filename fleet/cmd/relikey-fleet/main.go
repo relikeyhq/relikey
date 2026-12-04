@@ -224,7 +224,7 @@ func main() {
 		}
 		start := func() error {
 			pg, err := page.New(page.WithClient(ctx, hc), *c.Page, secret, func() (string, any) {
-				return "self-reported, not attested (no clerk facts yet)", inv.View()
+				return "self-reported, not attested (no clerk facts yet)", s.View()
 			}, log)
 			if err != nil {
 				return err

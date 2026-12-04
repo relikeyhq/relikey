@@ -32,5 +32,7 @@ ReliKey's own design decisions. Open questions live in `model/open-decisions.yam
 | [0026](0026-federated-observability-and-fleet-management.md) | Federated observability and fleet management: ReliKey's own, tiered, tighten-only below the parent | accepted |
 | [0027](0027-public-engine-source-on-github.md) | The engine's source of record is its public repository; a private companion keeps the rest | accepted |
 | [0028](0028-two-node-edge-election-and-fencing.md) | A second edge node: a cold spare now; two whole edges designed and kept ready; no replicated database | accepted |
-| [0031](0031-break-glass.md) | Break-glass: a legacy-native credential for a dead edge, two custodians' codes for a living one | proposed |
+| [0029](0029-signed-updates-first-slice-and-updaters.md) | Signed updates, first slice: a vendor TUF root, manual installs, an updater per edge profile | accepted |
 | [0030](0030-phoned-unlock-at-the-edge.md) | Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key | accepted |
+| [0031](0031-break-glass.md) | Break-glass: a legacy-native credential for a dead edge, two custodians' codes for a living one | proposed |
+| [0032](0032-security-review-design-points.md) | Open design points from the security review of 2026-12: the update gate, a failed switch, freezes, two nodes, the floor, the front and the fleet | accepted |

@@ -9,6 +9,7 @@ open:
       (#62) waits on this.
   - id: R-21
     question: How is the fleet service (relikey-fleet, decision 0026) packaged and pinned in the core pod?
-    lean: Decided 2026-10-25 (operator) - a scratch image like the agent's (deploy/core/Dockerfile.fleet), built by
-      install.py from agent/dist, a compose service in the core pod. Open only the digest pin, once releases are signed
-      (0026 point 2); until then localhost/relikey-fleet:dev.
+    lean: Decided 2026-10-25 (operator) - a scratch image like the agent's (deploy/core/Dockerfile.fleet), a compose
+      service in the core pod. Superseded in part 2026-12-03 (decision 0032 point 9), built by install.py from the
+      signed release tag, with the agent's and the fleet's Go modules vendored, in the pinned Go toolchain image, as
+      KeyClerk's is; no longer from agent/dist. Works disconnected once the toolchain image is loaded.

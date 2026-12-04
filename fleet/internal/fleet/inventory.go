@@ -20,6 +20,10 @@ type Edge struct {
 	Last     *fleetproto.Report `json:"last,omitempty"`
 	State    string             `json:"state"` // ok | silent | unknown (never reported)
 	Basis    string             `json:"basis"` // self-reported: no clerk attests it (0026 point 1)
+	// Standing says how the fleet came to know the edge when that is not an officer's activation (decision 0032
+	// point 8): "unanchored" (listed in fleet.json, the fleet not anchored yet) or "refused" (listed in fleet.json,
+	// not activated in the anchored registry; its reports are refused). Empty for an edge enrolled and activated.
+	Standing string `json:"standing,omitempty"`
 }
 
 // Inventory is the fleet's view, kept in one JSON file.

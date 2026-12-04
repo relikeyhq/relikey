@@ -13,7 +13,8 @@ for linux amd64, arm64, armv7). How it is written and built: `docs/go-engineerin
   the edge without asking anyone; Warpgate is read, a plan is computed, and (in enforce mode) executed. A read that
   fails transiently (a transport error, a 5xx or a 429) is asked again within the tick, at most three reads with a
   short doubling wait that never runs past the tick or a shutdown; a rejected token or a cancelled read is not asked
-  again. If no read succeeds, nothing is changed that tick and `observe_errors` counts it (fail closed).
+  again. If no read succeeds, nothing is changed that tick, `observe_errors` counts it (fail closed) and the drift
+  says so, which the fleet page shows as `bastion_unreadable` until Warpgate answers again.
 - **Trusted time**: the wall clock, unless the boot clock (CLOCK_BOOTTIME, counts suspend) since the last verified
   bundle says more time has passed; then the later time wins and the skew is reported. A wall clock set back cannot
   keep a lease alive. After a reboot (boot id changed) nothing is live until a fresh bundle verifies. Deployment
@@ -64,7 +65,7 @@ for linux amd64, arm64, armv7). How it is written and built: `docs/go-engineerin
 
 ## The bastion's settings
 Each tick the agent reads the bastion settings ReliKey depends on and, in enforce mode, restores them (shadow mode
-only reports): no self-service credentials (a person could add a password, key or token the broker never sees, or
+only reports, except on a spare, which pins the site key: it restores them too, and still applies no lease): no self-service credentials (a person could add a password, key or token the broker never sees, or
 make their account unreadable to the agent), no password SSH, API tokens of at most an hour. A bastion adapter
 offers this through the optional `bastion.Hardener`; without it the settings are unchecked. An account the agent
 cannot read is still closed and deleted once no lease is live; with a live lease nothing is changed blind.
@@ -109,6 +110,8 @@ relikey-agent cosign -in st1.json -out st2.json -key /var/lib/relikey/enrolment.
 relikey-agent unlock-code -unlock-key ... -key ... -desk-unlock-key B64 -edge E -person P -fingerprint F -target T -nonce N -minutes M
 relikey-agent pin -cert /etc/warpgate/tls.certificate.pem     # the Warpgate pin for agent.json
 relikey-agent targets -in targets.json                        # apply the edge's targets (deploy/edge/targets.py runs it)
+relikey-agent promote -statement promotion.json               # a spare made active by hand (decision 0028)
+relikey-agent promote -statement promotion.json -stale-ok     # the same when the spare's last bundle is over an hour old
 relikey-agent run -config /etc/relikey/agent.json
 relikey-agent plan -config /etc/relikey/agent.json            # one shadow reconcile, the plan as JSON
 relikey-agent status -file /var/lib/relikey/status.json       # exit 1 when unhealthy
@@ -117,7 +120,8 @@ relikey-agent status -file /var/lib/relikey/status.json       # exit 1 when unhe
 ```json
 {"edge": "edge-a", "mode": "enforce", "state_dir": "/var/lib/relikey",
  "enrolment_key_file": "/var/lib/relikey/enrolment.key",
- "pins": {"bundle_key": "<64 hex, read out by the desk operator>", "officer_key": "<64 hex>", "release_key": null},
+ "pins": {"bundle_key": "<64 hex, read out by the desk operator>", "officer_key": "<64 hex>", "release_key": null,
+          "site_key": "<64 hex, optional: the site's physical key, for promote>"},
  "clerk": {"url": "https://keyclerk.example", "ca_file": "/etc/relikey/keyclerk-ca.pem"},
  "bastion": {"kind": "warpgate", "url": "https://127.0.0.1:8899/@warpgate/admin/api", "token_file": "/var/lib/relikey/warpgate.token",
               "pin_sha256": "<from relikey-agent pin>", "sso_provider": "keycloak",
@@ -172,7 +176,8 @@ agent follows without a command after the approval:
 2. The officer starts the rotation at the desk with that key (same officer: see below) and hands the edge the statement;
    the edge co-signs it: `relikey-agent cosign -in rotation.json -out rotation.signed.json -key
    /var/lib/relikey/enrolment.next.key`, and the statement goes back to the desk.
-3. Stage both in `agent.json`: `"next_enrolment_key_file": "/var/lib/relikey/enrolment.next.key"`,
+3. Stage both in `agent.json` (on an installed edge with `python deploy/edge/install.py config set`, since the file
+   belongs to the agent's user): `"next_enrolment_key_file": "/var/lib/relikey/enrolment.next.key"`,
    `"rotation_statement_file": "/var/lib/relikey/rotation.signed.json"`, and restart the agent. At start it checks that
    the statement is a rotation of this edge to the staged key, co-signed with it, under the pinned officer key.
 4. The desk's security officer completes the rotation; from then on the desk refuses the old key with 401 and sends no
@@ -206,6 +211,36 @@ from the edge's targets. With it, or with `governed_roles` in the signed bundle 
 an account the agent does not manage that holds one of those roles is in the drift report and is never changed: the
 agent governs the union of both sources (full-stack run 2, finding 8). The file is read every tick; one that cannot be
 read or parsed is a note in the drift, never "nothing governed".
+
+## Phoned unlock (decision 0030)
+When the edge cannot reach the core and a person with no live lease needs a target, a second person at the core can
+approve one short access over the phone (contract C-08). The site admin runs the steps in the agent's container:
+
+    relikey-agent unlock-challenge -person op:ANCHOR -target plc-ssh -minutes 30 -ssh-key person.pub
+    printf '%s' 'relikey-unlock-v1|EDGE|NODE|NONCE' | ssh-keygen -Y sign -f PERSONS_SECURITY_KEY -n relikey-unlock > proof.sig
+    relikey-agent unlock-prove -nonce NONCE -proof proof.sig     # prints what the person reads to the approver
+    relikey-agent unlock -nonce NONCE -code CODE                 # the code KeyClerk gave the approver; prints a receipt
+
+- Security keys only (`sk-ssh-ed25519`, `sk-ecdsa` P-256); the presence proof needs a touch and, by default, the
+  key's PIN (`unlock.require_pin`).
+- A right code makes a local visit lease on its own Warpgate account (`unlock-` and the nonce's first 8 characters)
+  for the approved minutes, on the boot clock: a reboot ends it. Three wrong codes drop a challenge; five an hour lock
+  out unlock on that entry for 30 minutes. `unlock-status` lists pending challenges, grants and lock-outs;
+  `unlock-cancel` drops a challenge.
+- Every step is an event in the chain (`relikey.unlock.*.v1`), never the code. Where the bastion keeps account
+  descriptions (Warpgate does), an account made for one person (a phoned unlock or a visit lease) reads
+  `relikey-managed: ... | person: <anchor>`, so an auditor sees the person in the bastion too.
+- Set up in agent.json `unlock` (the node's unlock key and the desk's pinned unlock key, see the configuration
+  reference); `deploy/edge/targets.py` records the targets and their roles.
+- **The officer decides:** the edge's sealed ceiling judges each unlock as its own kind (edge protocol 1.7): its
+  `unlock` rules name the persons, the roles (a role counts only through the person's low-class lease for that target
+  in the last verified bundle), the targets, the longest unlock and whether a basic edge may take one. A ceiling
+  without `unlock` refuses every challenge, saying so.
+- **The policy tightens, never loosens:** the bundle's `unlock_limits` (KeyClerk's edge.rego) make the longest grant
+  the shorter of the policy's and the node's, and cap the node's grants an hour. Challenges keep the node's own cap.
+- **The desk sees each grant:** the report's `unlocks` member carries every grant this node made from a code (never
+  the code), until the desk has it with its end; the desk matches it to the code it read and raises an incident for
+  one it did not.
 
 ## Metrics
 With each status write (when the status changes, else at the heartbeat) the agent writes `metrics.prom` (Prometheus
@@ -299,7 +334,10 @@ why.
 ## Canary: shadow mode and the gate
 A new agent version goes to one edge first, next to the version that enforces:
 1. Run the new version with `"mode": "shadow"`, its own state directory and its own enrolment key (enrolled at the
-   desk as a shadow, so its reports do not mix with the enforcing agent's; red team AG-20).
+   desk as a shadow, so its reports do not mix with the enforcing agent's; Adversarial review AG-20).
+   Leave `pins.site_key` out of a canary's agent.json (a copy of a spare's or a promoted node's carries it): a node
+   that pins the site key is a spare, and a spare in shadow mode keeps its bastion hardened, which on a shared
+   Warpgate changes settings the enforcing agent owns. The agent says at start when it will harden.
 2. It verifies the same bundles and computes its plan against the Warpgate the old version keeps in step. Agreement
    means its plan is empty; `nonempty_streak` in its status.json counts ticks with a plan left over.
 3. Gate: `relikey-agent status -file <shadow>/status.json -max-streak 2` exits 0 for the whole soak window (24 hours on
@@ -311,6 +349,7 @@ A new agent version goes to one edge first, next to the version that enforces:
 | Check | What it proves |
 |---|---|
 | KeyClerk conformance (`testdata/edge.json`, KeyClerk v0.28.0 (ee84b45, signed tag; sha256 33180bbe...), edge protocol 1.5: 194 cases: the 1.5 families trusted_time 7, ratchet 4, start_time 5 and time 6 besides the 1.4 set of 147 cases and 8 e-mail answers: 74 verifier with live leases, visit leases, governed roles, the records head and stored state; the families statements 10, ceilings 6, ended 6, unlock 5 (both sides reach one code), module_bytes 3, requests 8 (the signed bytes for every case, the header byte for byte where accepted, the long-poll query included), ceiling_hours 5; the ceiling policy cases. The reports family (12) is the desk's side and is read once the agent sends the 1.4 report members) | the same verdicts and state as the reference, no exceptions |
+| site statements (`testdata/site.json` from `gen_site.py`, 18 cases; `testdata/site_kc.json`, KeyClerk's own `site` family, 7 cases; both from KeyClerk v0.29.0 c611f71, the signed tag) | `VerifySite` judges every promotion and provisional statement as `keyclerk.edge_relay.verify_site` does, at each case's time: a promotion is `kc-edge-site-v2` (edge protocol 1.6) with `not_after` after `at`, at most 24 hours later and not passed |
 | interop with KeyClerk's CLI (2026-10-24) | a statement made and officer-signed by `edge_cli`, cosigned by `relikey-agent cosign`, is accepted by KeyClerk's `unseal_multi` |
 | 18 canonical cross vectors, signed-request vectors | byte-exact encoding and headers |
 | `regen.py <keyclerk> <tag>` | vectors rebuilt from the pinned tag; v0.19.0, v0.21.2, v0.22.0, v0.23.0, v0.26.3, v0.27.0 |
@@ -327,7 +366,7 @@ A new agent version goes to one edge first, next to the version that enforces:
 | the edge pod (`deploy/edge`, the lab harness (kept with the maintainer)) | install, compose up, the containerised agent applies, status page, gate healthy |
 | staticcheck, govulncheck, vet on four targets | clean |
 | soak (`cmd/relikey-soak`, below) | safety, liveness and no leaks under churn and faults over time |
-| red team (`a review record kept with the maintainer`) | 22 findings; status below |
+| Adversarial review (`a review record kept with the maintainer`) | 22 findings; status below |
 
 ## Soak
 `relikey-soak -agent ./relikey-agent -minutes N -out DIR` runs the real binary against the fakes with 20 users,
@@ -349,8 +388,8 @@ Results (a Linux amd64 lab host, 2026-10-23):
 A one-minute local smoke run first found a real bug (a session left open after its user was deleted), fixed before
 run 1 (2f5b718).
 
-## Red team status
-The agent's red team (2026-10-23, findings AG-1 to AG-22) is answered: each fix carries a test and is listed in the
+## Adversarial review status
+The agent's Adversarial review (2026-10-23, findings AG-1 to AG-22) is answered: each fix carries a test and is listed in the
 CHANGELOG; AG-11 (a lease's role reaches only the targets the lease names) is enforced since 2026-10-25, fail closed.
 Two items are engineering rather than security: AG-14 (write state only when it changes, to spare flash) is done
 since 2026-10-27, and AG-20 (shadow and enforcing agents use separate enrolment keys, the procedure above).
@@ -369,4 +408,4 @@ KeyClerk 0.22.0 sends the verified e-mail on each lease (KC-10) and a stable `fr
 - 2026-10-25: monitoring events (decision 0025 point 1): CloudEvents with OCSF 1.6.0 data for the agent's changes, findings, refusals and an ended edge; 59 mutants. A test-only second emitter (`internal/testemit`, decision 0017).
 - 2026-10-25: governed roles (finding 8): an unmanaged account holding one is reported, never changed; sources the edge's targets file and KeyClerk's signed `governed_roles` (decision 0025, vectors from KeyClerk main f6b6648); 118 conformance cases, 57 mutants.
 - 2026-10-24: ported to KeyClerk 0.23.0 (107 conformance cases, 50 mutants, fuzzing 9.2M executions clean); enrolment CLI (statement, cosign, unlock-keygen, unlock-code); metrics.prom. Not yet: the e2e desk and soak on 0.23.0 (lab box).
-- 2026-10-23: first version of the agent (slice 1 core), its tests, red team and soak; KeyClerk 0.22.0.
+- 2026-10-23: first version of the agent (slice 1 core), its tests, Adversarial review and soak; KeyClerk 0.22.0.

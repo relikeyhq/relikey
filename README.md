@@ -52,8 +52,9 @@ Early. The edge agent is built and heavily tested (conformance vectors, mutation
 stands up on rootless podman and on rootful docker. Full-stack lab runs on one box have proven passkey sign-in at the
 broker, an edge enrolled with the officer's and the edge's signatures, a lease applied on Warpgate, a recorded session,
 a revoke that cuts a held session, Warpgate's admin interface unreachable on the published port, and signed fleet
-reports over post-quantum hybrid TLS, with the core on KeyClerk 0.28.0 (approvals on a passkey sign-in) and the edge
-on Warpgate 0.30.4. The fleet's enrolment by code and its officer anchor ceremony are built and
+reports over post-quantum hybrid TLS, with the core on Keycloak 26.8.2 and KeyClerk 0.31.2 and the edge on Warpgate
+0.30.4. Phoned unlock at the edge works where the officer's sealed ceiling names who may unlock what (edge protocol
+1.7), and refuses every unlock elsewhere. The fleet's enrolment by code and its officer anchor ceremony are built and
 tested, not yet walked on a deployed box. The decision records and model are the design of record. What is **not**
 done: production networking, high availability, fleet-enforced signed releases (decision 0026, slice 3), and several
 contracts still marked `needed` in the model. Releases themselves carry signed tags, reproducible builds, checksums and
@@ -87,8 +88,10 @@ docker group. `--lab` puts both pods on the host network: never in production.
            --root "First Last <root@example>" --officer "First Last <officer@example>" \
            --keyclerk-src ../keyclerk --engine docker --lab
 
-2. **The first people.** The root holder and the officer sign in at the desk (`https://desk.lab:8443`) with the
-   temporary passwords in `deploy/secrets/people.json`, set their own and register a passkey; then delete that file.
+2. **The first people.** Each first person, alone at the screen, gets their temporary password once from
+   `python deploy/core/install.py first-password --person <username>`, signs in at the desk (`https://desk.lab:8443`)
+   at once, sets their own and registers a passkey. `realm.py first-people` checks the hand-over; then delete
+   `deploy/secrets/people.json`.
 3. **Register the edge at the broker** (on the core): `python deploy/core/add_edge.py --edge plant-a --warpgate-url
    https://plant-a.lab:8888`.
 4. **The edge.** It prints the edge's enrolment key, and the compose command to start it:

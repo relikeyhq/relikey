@@ -17,11 +17,11 @@ What protects each link, each signed or encrypted format and each long-lived key
 | F-05 | clerk | broker | http | none | required | clerk, broker | loopback http inside the core pod |
 | F-06 | agent | front | https | hybrid | required | agent, front | the agent refuses a non-hybrid handshake and reports the group |
 | F-07 | agent | bastion | https | hybrid | required | agent, bastion rustls | loopback on the edge host |
-| F-08 | agent | facade | https | unverified | visible | agent, facade | loopback; lldap's TLS not verified |
+| F-08 | agent | facade | http | none | required | agent, facade | loopback inside the edge pod, whose namespace Warpgate, the front and the agent share, so the plain admin API is reachable from Warpgate too. lldap v0.6.3 serves it as plain HTTP and refuses TLS (measured on a lab edge, 2026-11-30); its own TLS options may cover LDAPS only. Not used yet: C-03, which uses it, must put TLS in front of it or keep this a stated loopback-only plain link |
 | F-09 | bastion | org-store | https | conditional | record | bastion rustls, organisation store |  |
 | F-10 | bastion | legacy | ssh, rdp, vnc, mysql, postgres, https | conditional | record | bastion, legacy system | per target: the SSH client list reaches DH_G1_SHA1 and TLS 'preferred' mode falls back to plaintext; a per-target floor is part A3 |
 | F-11 | legacy | facade | ldaps, ldap | conditional | record | legacy system, facade | whatever the legacy LDAP client speaks; plain LDAP only where the system cannot do LDAPS |
-| F-12 | broker | org-idp | https | unverified | record | broker JDK, organisation IdP |  |
+| F-12 | broker | org-idp | https | classical | record | broker JDK, organisation IdP | Keycloak 26.8.2-3 (OpenJDK 21.0.13) offers x25519, the NIST curves, x448 and ffdhe, no hybrid group; x25519 negotiated with an OpenSSL 3.5 IdP that offers hybrid (handshake probe: the admin API's import from URL, as adding an IdP does, lab core, 2026-11-30). Moves with the broker image's JDK |
 | F-13 | clerk | org-store | https, syslog-tls | conditional | record | clerk, organisation store |  |
 | F-14 | clerk | vault | https | conditional | record | clerk, OpenBao |  |
 | F-15 | person | legacy | local-panel | n/a | record | person, legacy panel | no network |
@@ -38,6 +38,9 @@ What protects each link, each signed or encrypted format and each long-lived key
 | F-26 | broker | clerk | http | none | required | broker, clerk | loopback |
 | F-27 | agent | front | https | hybrid | required | agent, front | as F-06 - the agent refuses a non-hybrid handshake |
 | F-28 | front | fleet | http | none | required | front, fleet | loopback inside the core pod |
+| F-29 | broker | partner-idp | https | classical | record | broker JDK, vendor provider | as F-12: the broker's JDK as a TLS client offers no hybrid group; moves with the broker image's JDK |
+| F-30 | clerk | partner-idp | https | conditional | record | clerk image Python, vendor provider | realm.py vendor's one discovery fetch; the clerk image's OpenSSL decides the group |
+| F-31 | clerk | lobby | https | conditional | record | clerk, KeyClerk lobby | KeyClerk's own client and the lobby's TLS decide; not read here |
 
 ## Components
 
@@ -46,7 +49,7 @@ What protects each link, each signed or encrypted format and each long-lived key
 | front | 2.11.7-alpine | hybrid |  |  | Caddy is Go (1.24+ offers X25519MLKEM768 by default); no curve is pinned: the edge-facing site also serves image pulls (F-18) by container runtimes built with older Go, so enforcement is the agent's (client side). Probe 2026-10-24 (full-stack run 2): the broker, desk and edge-facing names and the admin listener negotiate X25519MLKEM768 with a hybrid-only and a default client |
 | agent |  |  | hybrid |  | agent/internal/httpx: RequireHybrid allows only X25519MLKEM768 on the clerk (F-06) and bastion (F-07) links and refuses a classical peer (hybrid_test.go); the negotiated group is in status.json. Full-stack run 2: status.json reported X25519MLKEM768 on both links, against the deployed front and Warpgate 0.30.0, with hybrid required |
 | bastion | 0.30.4 | hybrid | hybrid | hybrid / hybrid | Warpgate v0.30.0 source: rustls 0.23.46 with the aws-lc-rs provider (Cargo.toml features, Cargo.lock), which offers X25519MLKEM768 by default; SSH client kex list starts with MLKEM768X25519_SHA256 (warpgate-protocol-ssh client mod.rs:743) but continues down to DH_G1_SHA1. Probe 2026-10-24 (full-stack run 2): HTTPS negotiates X25519MLKEM768 (hybrid-only and default client); the SSH server negotiates mlkem768x25519-sha256 with OpenSSH 10.0 by default, falls back to curve25519-sha256, offers no sntrup761x25519-sha512 and refuses diffie-hellman-group14-sha1. v0.30.1 (2026-10-26, source): rustls 0.23.46 with aws-lc-rs as before, the SSH client kex list unchanged (mod.rs:743-752); russh 0.63.3 to 0.65.0. Probe 2026-10-26 (full-stack run 6, OpenSSH 10.0p2): the SSH server negotiates mlkem768x25519-sha256 by default, curve25519-sha256 when asked, refuses sntrup761x25519-sha512 and diffie-hellman-group14-sha1, as on 0.30.0 v0.30.2 (2026-10-26, source): rustls 0.23.46 with aws-lc-rs 1.18.2 and russh 0.65.0 as on 0.30.1 (Cargo.lock), the SSH client kex list unchanged (mod.rs:743-752); no new probe, no TLS or SSH change in the release v0.30.4 (2026-11-03, source): rustls 0.23.46, aws-lc-rs 1.18.2 and russh 0.65.0 as on 0.30.2 (Cargo.lock), the SSH client module unchanged from 0.30.2 (warp-tech/warpgate#2867, the insecure group14-sha1 list, is not in it); no new probe |
-| broker | 26.8.2-3 | none | unverified |  | Keycloak listens on the pod's loopback in plain http behind the front (F-22, compose.yaml); as a TLS client to the organisation's IdP (F-12) it uses its JDK (image 26.8.2-3 carries the one fixed for Java4Shell), whose hybrid group support is not verified |
+| broker | 26.8.2-3 | none | classical |  | Keycloak listens on the pod's loopback in plain http behind the front (F-22, compose.yaml); as a TLS client to the organisation's IdP (F-12) it uses its JDK (image 26.8.2-3 carries the one fixed for Java4Shell), which offers no hybrid group: x25519 negotiated with an IdP that offers hybrid (handshake probe, lab core, 2026-11-30) |
 | facade | v0.6.3-alpine-rootless | unverified |  |  | lldap's LDAPS stack not read; old LDAP clients negotiate whatever they speak |
 | mirror | v2.1.22 | none |  |  | zot serves the front on loopback in plain http (F-24) |
 | broker-db | 16.8-alpine | none |  |  | PostgreSQL on the pod's loopback (F-25), no TLS |

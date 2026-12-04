@@ -24,6 +24,30 @@ import (
 // it (installers, break-glass, anything an operator made) are never touched.
 const Marker = "relikey-managed: do not edit, the edge agent owns this user"
 
+// PersonSep follows the marker on an account the agent made for one person (a visit lease or a phoned unlock,
+// decision 0030 point 1), where the bastion keeps descriptions: "<Marker> | person: <anchor>".
+const PersonSep = " | person: "
+
+// Managed says whether a description is the agent's: the marker alone, or the marker and a person who is a
+// plain anchor. Anything else (another text after the marker, a control character) is not the agent's.
+func Managed(description string) bool {
+	if description == Marker {
+		return true
+	}
+	p, ok := strings.CutPrefix(description, Marker+PersonSep)
+	return ok && plainAnchor(p)
+}
+
+// plainAnchor is a person's anchor fit for a description: scheme:value, at most 200 characters, no control
+// characters and no separator.
+func plainAnchor(s string) bool {
+	scheme, value, ok := strings.Cut(s, ":")
+	if !ok || scheme == "" || value == "" || len(s) > 200 || strings.Contains(s, "|") {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
 // Desired is what the live leases ask of the bastion.
 type Desired struct {
 	Users map[string]*DesiredUser // by username
@@ -38,7 +62,10 @@ type Desired struct {
 
 type DesiredUser struct {
 	Email string
-	Roles map[string]time.Time // role name -> when the last lease granting it ends
+	// Person is the anchor of the one person a visit lease (or a phoned unlock) made this account for; it goes into
+	// the account's description where the bastion keeps one. Empty for accounts of ordinary leases.
+	Person string
+	Roles  map[string]time.Time // role name -> when the last lease granting it ends
 	// MaxSession is the longest a session may run on a target the role reaches: the
 	// most generous live lease for that role; 0 means no cap (max_session_hours unset).
 	MaxSession map[string]time.Duration
@@ -56,8 +83,8 @@ type DesiredUser struct {
 }
 
 // VisitKeyTypes are the key types a visit lease may install: hardware-held keys
-// (C-06; sk-ssh-ed25519 once U-01 lands) and ed25519.
-var VisitKeyTypes = []string{"sk-ssh-ed25519@openssh.com", "ssh-ed25519"}
+// (C-06; both security-key types a phoned unlock takes, decision 0030) and ed25519.
+var VisitKeyTypes = []string{"sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-ed25519"}
 
 // FromLeases builds the desired state from leases alone.
 func FromLeases(leases []kcedge.Lease) Desired { return FromLive(leases, nil) }
@@ -137,6 +164,9 @@ func FromLive(leases []kcedge.Lease, visits []kcedge.VisitLease) Desired {
 			u = newUser()
 			d.Users[v.Username] = u
 		}
+		if plainAnchor(v.Person) {
+			u.Person = v.Person
+		}
 		u.Keys[key] = true
 		if v.Ends.After(u.Roles[v.Role]) {
 			u.Roles[v.Role] = v.Ends
@@ -195,6 +225,9 @@ type Observed struct {
 	RogueUnchecked map[string]bool
 	// Notes are what this tick could not check, for the drift report.
 	Notes []string
+	// Remarked are the agent's own accounts (by the ids it recorded) whose description no longer carries the marker:
+	// changed behind the agent's back. They stay the agent's, so a lease's end still removes them.
+	Remarked []string
 	// unmanagedIDs are the unmanaged accounts' ids, by name.
 	unmanagedIDs map[string]string
 }
@@ -212,6 +245,13 @@ type ObservedUser struct {
 
 // Observe reads the bastion. Sessions are read for managed users only.
 func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
+	return ObserveOwned(ctx, bas, nil)
+}
+
+// ObserveOwned reads the bastion with the ids of the accounts the agent knows as its own (recorded in its state). An
+// account is the agent's when its description carries the marker or its id is one of these: a description changed on
+// the bastion behind the agent's back does not take an account out of the agent's hands (security review 2026-12).
+func ObserveOwned(ctx context.Context, bas bastion.Admin, owned map[string]bool) (*Observed, error) {
 	o := &Observed{Roles: map[string]string{}, Managed: map[string]*ObservedUser{}, Unmanaged: map[string]bool{},
 		TargetRoles: map[string][]string{}, Unreadable: map[string]bool{}, UnreadableUsers: map[string]*ObservedUser{},
 		unmanagedIDs: map[string]string{}}
@@ -248,10 +288,15 @@ func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
 		byUser[s.AccountID] = append(byUser[s.AccountID], s)
 	}
 	for _, u := range users {
-		if u.Description != Marker {
-			o.Unmanaged[u.Name] = true
-			o.unmanagedIDs[u.Name] = u.ID
-			continue
+		if !Managed(u.Description) {
+			if !owned[u.ID] {
+				o.Unmanaged[u.Name] = true
+				o.unmanagedIDs[u.Name] = u.ID
+				continue
+			}
+			o.Remarked = append(o.Remarked, u.Name)
+			o.Notes = append(o.Notes, fmt.Sprintf("account %s: its description was changed outside the agent and no "+
+				"longer carries the marker; it stays the agent's (recorded by its id) and is handled as one", u.Name))
 		}
 		ou := &ObservedUser{ID: u.ID, Roles: map[string]bastion.Grant{}}
 		ras, err := bas.Grants(ctx, u.ID)
@@ -295,6 +340,19 @@ func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
 		o.Managed[u.Name] = ou
 	}
 	return o, nil
+}
+
+// OwnedIDs are the ids of every account this read found to be the agent's, readable or not: what the agent records
+// as its own for the next read.
+func (o *Observed) OwnedIDs() map[string]bool {
+	ids := map[string]bool{}
+	for _, u := range o.Managed {
+		ids[u.ID] = true
+	}
+	for _, u := range o.UnreadableUsers {
+		ids[u.ID] = true
+	}
+	return ids
 }
 
 // ReadRoleTargets reads the targets of every role a visit lease grants. A role that
@@ -388,7 +446,9 @@ type Action struct {
 	Key      string    `json:"key,omitempty"`
 	// Credential is a password, one-time-password seed or certificate to remove (DeleteCredential).
 	Credential bastion.Credential `json:"credential,omitzero"`
-	Why        string             `json:"why"`
+	// Person is the anchor CreateUser writes beside the marker, where the bastion keeps descriptions.
+	Person string `json:"person,omitempty"`
+	Why    string `json:"why"`
 }
 
 func (a Action) String() string {
@@ -521,7 +581,7 @@ func Compute(d Desired, o *Observed, provider string) Plan {
 		ou := o.Managed[name]
 		uid := ""
 		if ou == nil {
-			add(Action{Kind: CreateUser, Username: name, Why: "a live lease"})
+			add(Action{Kind: CreateUser, Username: name, Person: du.Person, Why: "a live lease"})
 		} else {
 			uid = ou.ID
 		}
@@ -575,6 +635,8 @@ type Result struct {
 	Done    int
 	Failed  []string
 	Applied []Action // the actions that succeeded, in order (for the events, decision 0025)
+	// Created are the bastion ids of the accounts made, by username: the agent records them as its own at once.
+	Created map[string]string
 }
 
 // Execute runs the plan in order. When ctx is done (the shutdown signal) no grant
@@ -618,6 +680,9 @@ func Execute(ctx context.Context, bas bastion.Admin, provider string, p Plan, gr
 		r.Done++
 		r.Applied = append(r.Applied, a)
 	}
+	if len(created) > 0 {
+		r.Created = created
+	}
 	return r
 }
 
@@ -637,7 +702,11 @@ func run(ctx context.Context, bas bastion.Admin, provider string, a Action, crea
 	case DeleteUser:
 		return ignoreNotFound(bas.DeleteAccount(ctx, a.UserID))
 	case CreateUser:
-		u, err := bas.CreateAccount(ctx, a.Username, Marker)
+		desc := Marker
+		if d, ok := bas.(bastion.Describer); ok && d.DescribesAccounts() && plainAnchor(a.Person) {
+			desc = Marker + PersonSep + a.Person
+		}
+		u, err := bas.CreateAccount(ctx, a.Username, desc)
 		if err != nil {
 			return err
 		}

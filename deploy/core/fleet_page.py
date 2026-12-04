@@ -166,8 +166,9 @@ def page(o) -> None:
     else:   # rootless podman: the fleet's uid is a subuid, set in the user's mapping (fresh-install walk, F6)
         subprocess.run([o.engine, "unshare", "sh", "-c", f"chown {FLEET_UID}:{FLEET_UID} '{secret}' && chmod 0400 "
                         f"'{secret}'"], check=True)
-    subprocess.run(compose(o) + ["run", "--rm", "--no-deps", "-T", "setup", "fleet", page_url],
-                   input=_read_secret(o, d), text=True, check=True)
+    if subprocess.run(compose(o) + ["run", "--rm", "--no-deps", "-T", "setup", "fleet", page_url],
+                      input=_read_secret(o, d), text=True).returncode != 0:
+        sys.exit("fleet page: the broker step failed (its reason is above); the page's client was not added")
     ca_pem, why = issuing_ca((SECRETS / "front.crt").read_text(encoding="utf-8"))
     pin_file, pin, old_pin = d / "pin-ca.crt", "", ""
     if ca_pem:   # a certificate, no secret: the fleet's uid reads it as "other", like front-ca.crt

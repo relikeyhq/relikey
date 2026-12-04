@@ -28,6 +28,13 @@ The enrolment key lives in deploy/secrets/keys/, mounted writable at /etc/relike
 the staged key over it there (#134). An edge installed before that moves its key once, then recreates the agent:
 
     python deploy/edge/install.py move-keys
+
+agent.json belongs to the agent's user (0600), so it is changed through the installer, never by hand: the settings the
+guides ask for (mode, the site key's pin, the metrics directory, the phoned-unlock options), each checked, written
+whole, given back to the agent. Then recreate the agent:
+
+    python deploy/edge/install.py config show
+    python deploy/edge/install.py config set mode=shadow pins.site_key=<64 hex> [--engine docker]
 """
 import argparse
 import base64
@@ -37,10 +44,12 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -48,6 +57,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 KEYS = "keys"                  # deploy/secrets/keys: the agent's writable key directory, /etc/relikey/keys (#134)
 KEY = f"{KEYS}/enrolment.key"
+UNLOCK_KEY = f"{KEYS}/unlock.key"   # this node's phoned-unlock key, P-256 (decision 0030; kc-unlock-v2)
 LEGACY_KEY = "enrolment.key"   # before #134: a single read-only file mount, where a rotation could not finish
 COMPOSE = ROOT / "deploy" / "edge" / "compose.yaml"
 COMPOSE_LAB = ROOT / "deploy" / "edge" / "compose.lab.yaml"
@@ -81,7 +91,8 @@ def write(name: str, text: str, owner: int | None = AGENT_UID) -> Path:
     return p
 
 
-AGENT_READS = ("agent.json", KEYS, KEY, "warpgate.token")   # compose.yaml: mounted into the agent (AGENT_UID)
+AGENT_READS = ("agent.json", KEYS, KEY, UNLOCK_KEY,
+               "warpgate.token")   # compose.yaml: mounted into the agent (AGENT_UID)
 # Mounted into the agent too, but not secret: written 0644, so the agent reads them as "other" under any engine and
 # owner mode (rc.3 walk R3: desk-ca.pem, 0600 and the installing user's on rootless podman, stopped the agent).
 AGENT_PUBLIC = ("desk-ca.pem", "governed-roles.json")
@@ -425,6 +436,177 @@ def apply_site_keys(engine: str, d: Path) -> None:
     write("front.key", (d / "site.key").read_text(encoding="utf-8"), owner=None)
 
 
+def front_key(engine: str) -> str:
+    """The front's key. A rootful engine (docker) writes it as the front container's root, 0600, so the installing user
+    cannot read it directly: it is then read through the engine, as apply_site_keys writes Warpgate's volume (spare
+    walk, 2026-11-30)."""
+    try:
+        return (SECRETS / "front.key").read_text(encoding="utf-8")
+    except PermissionError:
+        r = subprocess.run([engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/front.key"],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or "PRIVATE KEY" not in r.stdout:
+            why = r.stderr.strip()[:300] or "no key in its output"
+            sys.exit(f"{SECRETS / 'front.key'}: not readable by this user, nor through {engine}: {why}. Run site-keys "
+                     f"with --engine set to the engine this edge runs on; on a host enforcing SELinux the engine may be "
+                     f"refused the mount: run it as the user who owns the file instead")
+        return r.stdout
+
+
+def _int_in(lo: int, hi: int):
+    def check(v: str) -> int:
+        if not re.fullmatch(r"[0-9]{1,5}", v) or not lo <= int(v) <= hi:
+            raise ValueError(f"a whole number from {lo} to {hi}")
+        return int(v)
+    return check
+
+
+def _bool(v: str) -> bool:
+    if v not in ("true", "false"):
+        raise ValueError("true or false")
+    return v == "true"
+
+
+def _one_of(*allowed: str):
+    def check(v: str) -> str:
+        if v not in allowed:
+            raise ValueError(" or ".join(allowed))
+        return v
+    return check
+
+
+def _hex64_or_empty(v: str) -> str:
+    if v and not re.fullmatch(r"[0-9a-f]{64}", v):
+        raise ValueError("64 lower-case hex characters (the key's public half), or empty to remove it")
+    return v
+
+
+def _abs_path_or_empty(v: str) -> str:
+    if v and not (v.startswith("/") and re.fullmatch(r"/[A-Za-z0-9._/-]*", v) and ".." not in v.split("/")):
+        raise ValueError("an absolute path inside the agent's container, or empty to turn it off")
+    return v
+
+
+def _path_under(*dirs: str):
+    def check(v: str) -> str:
+        if v and not (any(v.startswith(d) for d in dirs) and re.fullmatch(r"/[A-Za-z0-9._/-]*", v)
+                      and ".." not in v.split("/")):
+            raise ValueError(f"a file under {' or '.join(dirs)} (the agent's state or key directory), or empty")
+        return v
+    return check
+
+
+# What config set may change: the settings the guides ask an operator for, each with the agent's own bounds (the agent
+# checks them again at start). The enrolment's keys and pins (bundle, officer, bastion) are never set this way; the
+# desk's certificate pin is, after the core's front is renewed (operations guide), as the installer printed it.
+CONFIG_KEYS = {
+    "mode": _one_of("shadow", "enforce"),
+    "pins.site_key": _hex64_or_empty,
+    "metrics_dir": _abs_path_or_empty,
+    "unlock.self_service": _bool,
+    "unlock.require_pin": _bool,
+    "unlock.max_minutes": _int_in(1, 1440),
+    "unlock.challenge_minutes": _int_in(10, 30),
+    "unlock.wrong_per_hour": _int_in(1, 10),
+    "unlock.lockout_minutes": _int_in(10, 1440),
+    "next_enrolment_key_file": _path_under("/var/lib/relikey/", "/etc/relikey/keys/"),   # a key rotation (#26, #134)
+    "rotation_statement_file": _path_under("/var/lib/relikey/", "/etc/relikey/keys/"),
+    "clerk.pin_sha256": _hex64_or_empty,
+}
+
+
+def read_agent_json(engine: str) -> str:
+    """agent.json as the agent's user owns it: directly when this user may read it (root, or before fix_owners ran),
+    else in the engine's own mapping, as fix_owners writes it (podman unshare; busybox under rootful docker)."""
+    p = SECRETS / "agent.json"
+    try:
+        return p.read_text(encoding="utf-8")
+    except PermissionError:
+        pass
+    if engine == "podman":
+        cmd = [engine, "unshare", "cat", str(p)]
+    else:
+        cmd = [engine, "run", "--rm", "-v", f"{SECRETS}:/s:ro", BUSYBOX, "cat", "/s/agent.json"]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"{p}: not readable by this user, nor through {engine}: {r.stderr.strip()[:300] or 'no output'}. Run "
+                 "config with --engine set to the engine this edge runs on")
+    return r.stdout
+
+
+def apply_config(cfg: dict, pairs: list[str]) -> list[str]:
+    """Sets each KEY=VALUE on cfg after checking it; returns what changed, as lines to print. Nothing changes when any
+    pair is refused."""
+    changes, staged = [], []
+    for pair in pairs:
+        key, sep, raw = pair.partition("=")
+        if not sep or key not in CONFIG_KEYS:
+            sys.exit(f"config set {pair!r}: KEY=VALUE with KEY one of {', '.join(CONFIG_KEYS)}; other settings "
+                     "change only by installing again (keys and pins are the enrolment's)")
+        try:
+            value = CONFIG_KEYS[key](raw)
+        except ValueError as e:
+            sys.exit(f"config set {key}: {raw!r} is not {e}")
+        staged.append((key, value))
+    for key, value in staged:
+        node, *rest = key.split(".")
+        parent, leaf = (cfg.setdefault(node, {}), rest[0]) if rest else (cfg, node)
+        if not isinstance(parent, dict):
+            sys.exit(f"agent.json: {node} is not an object; install again")
+        old = parent.get(leaf)
+        if value == "" and leaf in parent:
+            del parent[leaf]
+        elif value != "":
+            parent[leaf] = value
+        changes.append(f"  {key}: {json.dumps(old)} -> {json.dumps(value if value != '' else None)}")
+    return changes
+
+
+def config_main(argv: list[str]) -> int:
+    """Shows or changes the agent's settings an operator may change (agent.json belongs to the agent's user)."""
+    a = argparse.ArgumentParser(prog="install.py config", description=config_main.__doc__)
+    a.add_argument("action", choices=("show", "set"))
+    a.add_argument("pairs", nargs="*", metavar="KEY=VALUE", help=f"for set; KEY one of {', '.join(CONFIG_KEYS)}")
+    a.add_argument("--engine", default="podman", choices=("podman", "docker"))
+    o = a.parse_args(argv)
+    if not (SECRETS / "agent.json").exists():
+        sys.exit(f"{SECRETS / 'agent.json'}: missing; run this on an installed edge")
+    try:
+        cfg = json.loads(read_agent_json(o.engine))
+    except json.JSONDecodeError as e:
+        sys.exit(f"agent.json is not JSON ({e}); install again or restore it from a backup")
+    if not isinstance(cfg, dict) or "edge" not in cfg:
+        sys.exit("agent.json does not hold an edge's configuration; install again or restore it from a backup")
+    if o.action == "show":
+        for key in CONFIG_KEYS:
+            node, *rest = key.split(".")
+            v = (cfg.get(node) or {}).get(rest[0]) if rest else cfg.get(node)
+            print(f"{key} = {json.dumps(v)}")
+        return 0
+    if not o.pairs:
+        sys.exit("config set: give at least one KEY=VALUE")
+    changes = apply_config(cfg, o.pairs)
+    # written whole beside the old one and renamed over it, then given back to the agent's user
+    p = SECRETS / "agent.json"
+    tmp = SECRETS / f".agent.json.{secrets.token_hex(4)}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(cfg, indent=2) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
+        os.chown(p, AGENT_UID, AGENT_UID)
+    fix_owners(o.engine)
+    print("agent.json changed:\n" + "\n".join(changes))
+    print(f"then: {o.engine} compose -f {COMPOSE.relative_to(ROOT).as_posix()} up -d --force-recreate agent")
+    return 0
+
+
 def site_keys_main(argv: list[str]) -> int:
     """What people's clients see of an edge (its SSH host key and the front's certificate), the same on its nodes, so
     a cold spare that takes over (decision 0028) shows no new host key and no new certificate."""
@@ -433,7 +615,8 @@ def site_keys_main(argv: list[str]) -> int:
     g.add_argument("--out", help="make the set here on the active node: a new site host key and the front's "
                                  "certificate and key (a directory that does not exist yet)")
     g.add_argument("--apply", help="put a set made with --out on this installed node")
-    a.add_argument("--engine", default="podman")
+    a.add_argument("--engine", default="podman", choices=("podman", "docker"),
+                   help="the engine this edge runs on: it is run as a command, so only these two")
     o = a.parse_args(argv)
     if o.out:
         d = Path(o.out)
@@ -441,13 +624,26 @@ def site_keys_main(argv: list[str]) -> int:
             sys.exit(f"--out {d}: exists; give a new directory, so no older set is mixed in")
         if not ((SECRETS / "front.crt").is_file() and (SECRETS / "front.key").is_file()):
             sys.exit(f"{SECRETS}: no front certificate and key; run this on an installed node (the active one)")
-        d.mkdir(mode=0o700, parents=True)
+        # everything is read before the directory exists, so a refusal leaves nothing to clear before the next try
+        crt, key = (SECRETS / "front.crt").read_text(encoding="utf-8"), front_key(o.engine)
         pem, fp = site_host_key()
-        for name, text in (("host-ed25519", pem), ("site.crt", (SECRETS / "front.crt").read_text(encoding="utf-8")),
-                           ("site.key", (SECRETS / "front.key").read_text(encoding="utf-8"))):
-            fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
+        # The set is written whole into a directory of its own (0700, a name nobody chose) and renamed into place, so a
+        # failure half-way (a full disk) leaves no directory and --apply never meets half a key.
+        d.parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=f".{d.name}.", dir=d.parent))
+        try:
+            for name, text in (("host-ed25519", pem), ("site.crt", crt), ("site.key", key)):
+                fd = os.open(tmp / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(text)
+                    f.flush()
+                    os.fsync(f.fileno())
+            if d.exists():
+                sys.exit(f"--out {d}: appeared while the set was made; give a new directory")
+            os.rename(tmp, d)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
         print(f"site keys in {d} (secret: keep it as the enrolment key is kept). The site's SSH host key is {fp}.\n"
               f"then: install.py site-keys --apply {d} on this node (clients see the host key change this once), and "
               f"--site-keys {d} when installing the spare")
@@ -491,6 +687,67 @@ def move_keys_main(argv: list[str]) -> int:
     return 0
 
 
+def new_unlock_key() -> str:
+    """A software P-256 unlock key as the agent reads it (relikey-agent unlock-keygen): its scalar in 64 hex."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    return format(ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value, "064x")
+
+
+def unlock_public(scalar_hex: str) -> str:
+    """The public half as KeyClerk writes it: the uncompressed SEC1 point (65 bytes), base64url without padding."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    k = ec.derive_private_key(int(scalar_hex.strip(), 16), ec.SECP256R1())
+    raw = k.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def check_desk_unlock_key(s: str) -> str:
+    """The desk's unlock key as GET /edge-key gives it (unlock_key, kc-unlock-v2): an uncompressed P-256 point."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    why = ("--desk-unlock-key: the desk's unlock key as the core's install.py printed it (GET /api/v1/edge-key, "
+           "unlock_key): 87 base64url characters, an uncompressed P-256 point")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{87}", s or ""):
+        sys.exit(why)
+    raw = base64.urlsafe_b64decode(s + "=")
+    if len(raw) != 65 or raw[0] != 4:
+        sys.exit(why)
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
+    except ValueError:
+        sys.exit(why)
+    return s
+
+
+def unlock_key_main(argv: list[str]) -> int:
+    """Phoned unlock on an edge installed before it (decision 0030): makes this node's unlock key if it has none,
+    pins the desk's unlock key in agent.json, and prints the node's unlock key for the officer's rotation statement."""
+    a = argparse.ArgumentParser(prog="install.py unlock-key", description=unlock_key_main.__doc__)
+    a.add_argument("--desk-unlock-key", required=True,
+                   help="the desk's unlock key, as the core's install.py printed it")
+    a.add_argument("--engine", default="podman")
+    o = a.parse_args(argv)
+    desk = check_desk_unlock_key(o.desk_unlock_key)
+    cfg_file = SECRETS / "agent.json"
+    try:
+        cfg = json.loads(read_agent_file(o.engine, cfg_file))
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        sys.exit(f"{cfg_file}: {e}; install the edge first (python deploy/edge/install.py ...)")
+    keys_dir()
+    made = not is_there(SECRETS / UNLOCK_KEY)
+    if made:
+        write(UNLOCK_KEY, new_unlock_key() + "\n")
+    scalar = read_agent_file(o.engine, SECRETS / UNLOCK_KEY)
+    cfg["unlock"] = {**cfg.get("unlock", {}), "key_file": "/etc/relikey/" + UNLOCK_KEY, "desk_key": desk}
+    write("agent.json", json.dumps(cfg, indent=1) + "\n")
+    fix_owners(o.engine)
+    print(f"this node's unlock key{' (new)' if made else ''}: {unlock_public(scalar)}\n"
+          "the desk learns it from a rotation statement naming it (the officer proposes rotate_edge with --unlock-key, "
+          "the edge cosigns with relikey-agent cosign -unlock-key /etc/relikey/" + UNLOCK_KEY + "); then: "
+          f"{o.engine} compose -f {COMPOSE.relative_to(ROOT).as_posix()} up -d --force-recreate agent")
+    return 0
+
+
 NEEDS = {"yaml": "pyyaml", "cryptography": "cryptography"}   # imported where they are used, so checked first
 
 
@@ -511,10 +768,14 @@ def main() -> int:
     require_modules()
     if sys.argv[1:2] == ["enrol"]:
         return enrol_main(sys.argv[2:])
+    if sys.argv[1:2] == ["unlock-key"]:
+        return unlock_key_main(sys.argv[2:])
     if sys.argv[1:2] == ["move-keys"]:
         return move_keys_main(sys.argv[2:])
     if sys.argv[1:2] == ["site-keys"]:
         return site_keys_main(sys.argv[2:])
+    if sys.argv[1:2] == ["config"]:
+        return config_main(sys.argv[2:])
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--edge", required=True)
     a.add_argument("--desk", required=True, help="KeyClerk base URL (https)")
@@ -522,6 +783,8 @@ def main() -> int:
     a.add_argument("--desk-pin", help="or: the SHA-256 pin of the desk's certificate")
     a.add_argument("--bundle-key", required=True)
     a.add_argument("--officer-key", required=True)
+    a.add_argument("--desk-unlock-key", help="the desk's unlock key (phoned unlock, decision 0030), as the core's "
+                                             "install.py printed it; without it phoned unlock stays off")
     a.add_argument("--sso-provider", default="keycloak")
     a.add_argument("--engine", default="podman")
     a.add_argument("--enrolment-seed-file", help="reuse this enrolment seed (64 hex) instead of a new one")
@@ -605,6 +868,8 @@ def main() -> int:
     keys_dir()
     (SECRETS / LEGACY_KEY).unlink(missing_ok=True)   # --re-key over an install from before #134
     write(KEY, seed.hex() + "\n")
+    if o.re_key or not is_there(SECRETS / UNLOCK_KEY):   # a new identity gets a new unlock key with its enrolment key
+        write(UNLOCK_KEY, new_unlock_key() + "\n")
     # Warpgate's first setup, in its own volume; its certificate becomes the agent's pin.
     # The built-in admin's password goes through the environment, never argv (any local user reads /proc/*/cmdline:
     # stack attack 2026-10-25, E2). It is random and kept nowhere: the agent works with the admin token.
@@ -697,6 +962,9 @@ def main() -> int:
                         "sso_provider": o.sso_provider,
                         "governed_roles_file": "/etc/relikey/governed-roles.json"},   # targets.py fills it (finding 8)
            "fleet": {"url": o.desk},              # the fleet service's report route, on the front's edge-facing name (0026)
+           # phoned unlock (decision 0030): on when the desk's unlock key is pinned too
+           "unlock": {"key_file": "/etc/relikey/" + UNLOCK_KEY,
+                      "desk_key": check_desk_unlock_key(o.desk_unlock_key) if o.desk_unlock_key else ""},
            "tick_seconds": 15, "pull_seconds": 60, "grace_seconds": 5}
     write("agent.json", json.dumps(cfg, indent=1) + "\n")
     governed = SECRETS / "governed-roles.json"
@@ -709,6 +977,11 @@ def main() -> int:
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
     print(f"edge {o.edge}: enrol this enrolment key at the desk (officer and edge both sign the statement):\n  {pub}")
+    print(f"and name this node's unlock key in the statement (--unlock-key, phoned unlock):\n  "
+          f"{unlock_public(read_agent_file(o.engine, SECRETS / UNLOCK_KEY))}")
+    if not o.desk_unlock_key:
+        print("phoned unlock stays off until the desk's unlock key is pinned: "
+              "install.py unlock-key --desk-unlock-key KEY")
     if o.enrol_code_file:
         enrol_by_code(o.enrol_code_file, seed)
     files = [COMPOSE] + ([COMPOSE_LAB] if o.lab else [])

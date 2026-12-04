@@ -22,4 +22,4 @@ description = "The pinned KeyClerk commit: a public git object id (40 hex), the 
 condition = "AND"
 paths = ['''deploy/core/install\.py$''']
 regexTarget = "line"
-regexes = ['''^KEYCLERK_COMMIT = "[0-9a-f]{40}"''']
+regexes = ['''KEYCLERK_COMMIT = "[0-9a-f]{40}"''']   # unanchored: in git mode the line is a diff line, "+" first

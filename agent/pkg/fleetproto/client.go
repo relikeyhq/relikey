@@ -155,7 +155,9 @@ func DriftCodes(drift []string) []string {
 			{"rogue_account", "not managed by ReliKey but holds"}, {"unmanaged_conflict", "not managed by ReliKey"},
 			{"ceiling", "outside the edge's ceiling"}, {"clock", "clock"}, {"bundle_unverified", "no longer verifies"},
 			{"no_bundle", "no verified bundle"}, {"ended", "ended this edge"}, {"unreadable", "could not be read"},
-			{"no_email", "carries no e-mail"},
+			{"no_email", "carries no e-mail"}, {"bundle_pulls_failing", "no bundle has arrived"},
+			{"bastion_unreadable", "Warpgate cannot be read"},
+			{"lab_mode", "lab mode is on"},
 		} {
 			if strings.Contains(d, c.needle) {
 				code = c.code

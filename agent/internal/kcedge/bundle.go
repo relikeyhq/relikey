@@ -143,6 +143,8 @@ type CeilingEntry struct {
 	Targets []string `json:"targets"`
 	Class   string   `json:"class"`
 	Hours   int64    `json:"hours"`
+	// Minutes is a phoned unlock's length (kind unlock, edge protocol 1.7); absent for the other kinds.
+	Minutes *int64 `json:"minutes,omitempty"`
 	// AttestedProfile is the edge's attested profile (visit leases only).
 	AttestedProfile string `json:"attested_profile,omitempty"`
 }
@@ -169,6 +171,8 @@ type Applied struct {
 	// Ceiling is the sealed ceiling the leases were held against, for the agent's notes on it (CeilingNotes); not part
 	// of the conformance output.
 	Ceiling Object `json:"-"`
+	// UnlockLimits is the bundle's unlock_limits (edge protocol 1.7), nil when it carries none.
+	UnlockLimits *UnlockLimits `json:"-"`
 }
 
 // Refusal lists every reason a bundle was refused.
@@ -261,6 +265,87 @@ func recordsHeadError(obj Object) string {
 	return ""
 }
 
+// The dropped member's limits (edge protocol 1.6, keyclerk.edge DROPPED_MAX, DROPPED_WHY_MAX, DROPPED_TEXT_MAX).
+const (
+	droppedMax     = 100
+	droppedWhyMax  = 4
+	droppedTextMax = 200
+)
+
+// droppedError checks the optional dropped member (edge protocol 1.6): what the signer left out of this bundle and
+// why, [{lease_id, why}], at most 100 entries, each with exactly those two members, lease_id a non-empty text or
+// null, why 1 to 4 non-empty texts of at most 200 characters. It informs and never grants, but a malformed one, null
+// included, refuses the whole bundle, as keyclerk.edge.dropped_errors does. Characters are counted as Python counts
+// them (code points).
+// UnlockLimits is the bundle's optional unlock_limits member (edge protocol 1.7): the longest phoned unlock and the
+// unlocks per hour the core allows this node. They only tighten: the node applies the smaller of these and its own.
+type UnlockLimits struct {
+	MaxMinutes int64
+	PerHour    int64
+}
+
+// unlockLimitsError checks unlock_limits: absent is fine (the node keeps its own limits); present it is exactly
+// {max_minutes 1..1440, per_hour 1..60}, and anything else, null included, refuses the bundle.
+func unlockLimitsError(obj Object) string {
+	v, present := obj["unlock_limits"]
+	if !present {
+		return ""
+	}
+	if _, ok := unlockLimitsOf(v); !ok {
+		return "unlock_limits: exactly {max_minutes 1 to 1440, per_hour 1 to 60}"
+	}
+	return ""
+}
+
+func unlockLimitsOf(v Value) (*UnlockLimits, bool) {
+	m, ok := v.(Object)
+	if !ok || !sameKeys(m, []string{"max_minutes", "per_hour"}) {
+		return nil, false
+	}
+	mx, ok1 := asInt(m["max_minutes"])
+	ph, ok2 := asInt(m["per_hour"])
+	if !ok1 || !ok2 || mx < 1 || mx > 1440 || ph < 1 || ph > 60 {
+		return nil, false
+	}
+	return &UnlockLimits{MaxMinutes: mx, PerHour: ph}, true
+}
+
+func droppedError(obj Object) string {
+	v, present := obj["dropped"]
+	if !present {
+		return ""
+	}
+	const shape = "dropped: at most 100 of {lease_id (text or null), why [1 to 4 texts of at most 200 characters]}"
+	list, ok := v.([]Value)
+	if !ok || len(list) > droppedMax {
+		return shape
+	}
+	for _, e := range list {
+		m, ok := e.(Object)
+		if !ok || len(m) != 2 {
+			return shape
+		}
+		lid, present := m["lease_id"]
+		if !present {
+			return shape
+		}
+		if s, isText := lid.(string); lid != nil && (!isText || s == "") {
+			return shape
+		}
+		why, ok := m["why"].([]Value)
+		if !ok || len(why) < 1 || len(why) > droppedWhyMax {
+			return shape
+		}
+		for _, w := range why {
+			s, ok := w.(string)
+			if n := utf8.RuneCountInString(s); !ok || n == 0 || n > droppedTextMax {
+				return shape
+			}
+		}
+	}
+	return ""
+}
+
 // whole is edge.py _whole: a JSON whole number of at least low (0 or 1), of any size, never a boolean.
 func whole(v Value, low int) bool {
 	n, ok := v.(Number)
@@ -290,10 +375,77 @@ func open(s Sealed, pins Pins) (*opened, error) {
 	if why := recordsHeadError(obj); why != "" {
 		return nil, refuse(why)
 	}
+	if why := droppedError(obj); why != "" {
+		return nil, refuse(why)
+	}
+	if why := unlockLimitsError(obj); why != "" {
+		return nil, refuse(why)
+	}
 	return &opened{b: b, obj: obj, issued: issued, governed: governed}, nil
 }
 
 // ceiling checks the officer's sealed ceiling against the floor and returns what it says.
+// Ceiling returns the officer's sealed ceiling a stored, verified bundle carries (nil when it carries none), checked
+// as the verifier checks it; for judging a grant outside the tick (a phoned unlock's challenge, decision 0030).
+func Ceiling(s Sealed, pins Pins) (Object, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	doc, errs := o.ceiling(pins, 0)
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("the stored bundle's ceiling: %s", strings.Join(errs, "; "))
+	}
+	return doc, nil
+}
+
+// UnlockRoles returns, per person and target, the roles of the person's low-class leases for that target in a stored,
+// verified bundle, whatever their window, never a revoked one (edge protocol 1.7: the roles a phoned unlock is judged
+// by; KeyClerk decision 0014's rule that only low-class leases count by role). Visit leases carry no roles.
+func UnlockRoles(s Sealed, pins Pins) (map[string]map[string][]string, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	revoked := map[string]bool{}
+	for _, id := range *o.b.Revoked {
+		revoked[id] = true
+	}
+	out := map[string]map[string][]string{}
+	for _, l := range *o.b.Leases {
+		if l.Class != "low" || revoked[l.LeaseID] {
+			continue
+		}
+		if out[l.Person] == nil {
+			out[l.Person] = map[string][]string{}
+		}
+		for _, r := range l.Roles {
+			if !slices.Contains(out[l.Person][l.Target], r) {
+				out[l.Person][l.Target] = append(out[l.Person][l.Target], r)
+			}
+		}
+	}
+	return out, nil
+}
+
+// BundleUnlockLimits returns a stored, verified bundle's unlock_limits (edge protocol 1.7), nil when it carries none:
+// the policy's longest phoned unlock and its unlocks an hour, which only tighten a node's own limits.
+func BundleUnlockLimits(s Sealed, pins Pins) (*UnlockLimits, error) {
+	o, err := open(s, pins)
+	if err != nil {
+		return nil, err
+	}
+	v, present := o.obj["unlock_limits"]
+	if !present {
+		return nil, nil
+	}
+	l, ok := unlockLimitsOf(v)
+	if !ok {
+		return nil, fmt.Errorf("the stored bundle's %s", unlockLimitsError(o.obj))
+	}
+	return l, nil
+}
+
 func (o *opened) ceiling(pins Pins, floor int64) (Object, []string) {
 	c := o.obj["ceiling"]
 	if c == nil {
@@ -424,6 +576,24 @@ type Removal struct {
 	At      string `json:"at"`
 }
 
+// UnlockGrant is one grant the node made from a phoned unlock code, for the report's unlocks member (edge protocol
+// 1.7): the desk matches it to the code read by node and nonce, and notes its end. EndedAt is nil while it runs. A
+// node reports only its own grants.
+type UnlockGrant struct {
+	Node        string  `json:"node"`
+	Nonce       string  `json:"nonce"`
+	Person      string  `json:"person"`
+	Target      string  `json:"target"`
+	Fingerprint string  `json:"fingerprint"`
+	Minutes     int     `json:"minutes"`
+	Receipt     string  `json:"receipt"`
+	GrantedAt   string  `json:"granted_at"`
+	EndedAt     *string `json:"ended_at"`
+}
+
+// MaxUnlockGrants is the most grants one report carries.
+const MaxUnlockGrants = 50
+
 // EndedEarly is a lease whose assignment the bastion took away before the lease's until (edge protocol 1.4, incident
 // lease_ended_early): the lease, the bastion as system, and when, as a time with its zone.
 type EndedEarly struct {
@@ -458,6 +628,9 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 	age := now.Sub(o.issued)
 	out := &Applied{Leases: []Lease{}, VisitLeases: []VisitLease{}, Revoked: *b.Revoked, RefusedByCeiling: []string{},
 		GovernedRoles: o.governed, Ceiling: doc}
+	if v, ok := o.obj["unlock_limits"]; ok {
+		out.UnlockLimits, _ = unlockLimitsOf(v)
+	}
 	for _, x := range *b.Leases {
 		from, err1 := ParseTime(x.From)
 		until, err2 := ParseTime(x.Until)
@@ -519,8 +692,15 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 				continue
 			}
 		}
-		if leaseLive(from, until, now, nowStart) && !slices.Contains(*b.Revoked, x.LeaseID) {
+		// The offline horizon bounds a visit as it bounds a lease (security review 2026-12): a visit starting past
+		// issued + max_offline_hours is not live from this bundle, and one running past it ends there. Without it a
+		// far-future window in an old bundle went live after every lease of that bundle had passed its horizon.
+		if leaseLive(from, until, now, nowStart) && age <= time.Duration(offlineCap)*time.Hour &&
+			!slices.Contains(*b.Revoked, x.LeaseID) {
 			x.Ends = until
+			if h := o.issued.Add(time.Duration(offlineCap) * time.Hour); h.Before(until) {
+				x.Ends = h
+			}
 			out.VisitLeases = append(out.VisitLeases, x)
 		}
 	}
@@ -577,10 +757,24 @@ func CheckCeiling(edgeID, officerHex string, sealed Value, floor int64) ([]strin
 		}
 		return []string{"the ceiling: " + err.Error()}, nil
 	}
-	if !sameKeys(c, ceilingKeys) {
-		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ")}, nil
+	base := c
+	if _, has := c["unlock"]; has {
+		base = make(Object, len(c))
+		for k, v := range c {
+			if k != "unlock" {
+				base[k] = v
+			}
+		}
+	}
+	if !sameKeys(base, ceilingKeys) {
+		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ") + ", and optionally unlock"}, nil
 	}
 	var errs []string
+	if u, has := c["unlock"]; has {
+		if why := unlockRulesError(u); why != "" {
+			errs = append(errs, why)
+		}
+	}
 	if c["edge"] != edgeID {
 		errs = append(errs, "the ceiling names another edge")
 	}
@@ -690,4 +884,24 @@ func floorDiv(a, b int64) int64 {
 		q--
 	}
 	return q
+}
+
+// unlockRulesError checks the ceiling's optional unlock member (edge protocol 1.7): exactly {persons, roles, targets,
+// max_minutes, basic}, targets not empty, max_minutes 1 to 1440, basic a boolean.
+func unlockRulesError(v Value) string {
+	const shape = "unlock: exactly {persons, roles, targets (not empty), max_minutes 1 to 1440, basic true or false}"
+	m, ok := v.(Object)
+	if !ok || !sameKeys(m, []string{"basic", "max_minutes", "persons", "roles", "targets"}) {
+		return shape
+	}
+	if !strs(m["persons"]) || !strs(m["roles"]) || !strs(m["targets"]) || len(m["targets"].([]Value)) == 0 {
+		return shape
+	}
+	if mx, ok := asInt(m["max_minutes"]); !ok || mx < 1 || mx > 1440 {
+		return shape
+	}
+	if _, ok := m["basic"].(bool); !ok {
+		return shape
+	}
+	return ""
 }

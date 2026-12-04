@@ -4,7 +4,11 @@
 Their refusals say why and what completes the task, and stop before anything is started."""
 import ast
 import importlib.util
+import json
+import os
+import stat
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -205,6 +209,77 @@ def test_site_keys_out_makes_the_set_from_an_installed_node(tmp_path, monkeypatc
     with pytest.raises(SystemExit) as refused:   # never into an existing directory: no older set mixed in
         mod.site_keys_main(["--out", str(out)])
     assert "exists" in str(refused.value.code) and "new directory" in str(refused.value.code)
+
+
+def test_site_keys_out_reads_a_front_key_the_user_cannot_read_through_the_engine(tmp_path, monkeypatch):
+    """A rootful engine (docker) writes front.key as the container's root, 0600 (spare walk, 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("unreadable\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self.name == "front.key":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    calls = []
+
+    head = "-----BEGIN " + "PRIVATE KEY-----"      # in two parts: a stand-in, not a key, for scanners too
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout=head + "\nnot a key\n", stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    out = tmp_path / "site"
+    assert mod.site_keys_main(["--out", str(out), "--engine", "docker"]) == 0
+    assert calls and calls[0][:3] == ["docker", "run", "--rm"] and calls[0][-2:] == ["cat", "/s/front.key"]
+    assert (out / "site.key").read_text(encoding="utf-8").startswith(head)
+    if os.name == "posix":                          # the set stays as secret as the key it copies
+        assert stat.S_IMODE(out.stat().st_mode) == 0o700
+        assert {stat.S_IMODE((out / f).stat().st_mode) for f in mod.SITE_FILES} == {0o600}
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="",
+                                                                                      stderr="permission denied"))
+    with pytest.raises(SystemExit) as refused:
+        mod.site_keys_main(["--out", str(tmp_path / "site2"), "--engine", "docker"])
+    msg = str(refused.value.code)
+    assert "permission denied" in msg and "--engine" in msg and "SELinux" in msg   # the engine's own reason first
+    assert not (tmp_path / "site2").exists()        # read before the directory is made: nothing to clear
+
+
+def test_site_keys_out_leaves_nothing_when_it_fails_half_way(tmp_path, monkeypatch):
+    """A set is whole or absent: a failure after the first file (a full disk) leaves no directory to clear and no half
+    key for --apply; the engine is one of the two, never any command (adversarial review 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "front.crt").write_text("CERT\n", encoding="utf-8")
+    (secrets / "front.key").write_text("KEY\n", encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    out = tmp_path / "site"
+    monkeypatch.setattr(mod, "site_host_key", lambda: (_ for _ in ()).throw(RuntimeError("no cryptography")))
+    with pytest.raises(RuntimeError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.undo()
+    mod = installer("edge", secrets, monkeypatch)
+    synced = []
+
+    def fsync(fd):
+        synced.append(fd)
+        if len(synced) == 2:
+            raise OSError(28, "No space left on device")
+    monkeypatch.setattr(mod.os, "fsync", fsync)
+    with pytest.raises(OSError):
+        mod.site_keys_main(["--out", str(out)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secrets"]
+    monkeypatch.setattr(mod.os, "fsync", lambda fd: None)
+    assert mod.site_keys_main(["--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == sorted(mod.SITE_FILES)
+    with pytest.raises(SystemExit):
+        mod.site_keys_main(["--out", str(tmp_path / "site3"), "--engine", "/tmp/any-command"])
+    assert not (tmp_path / "site3").exists()
 
 
 @pytest.mark.parametrize("args,why,nxt", [
@@ -546,3 +621,110 @@ def test_upgrade_029_refuses_an_unlock_key_without_its_bundle_key(tmp_path, monk
         mod.upgrade_029_main([])
     message = str(refused.value.code)
     assert "but no bundle.key" in message and "--unlock-from" in message
+
+
+def _agent_json(secrets: Path) -> None:
+    secrets.mkdir(exist_ok=True)
+    (secrets / "agent.json").write_text(json.dumps({"edge": "plant-a", "mode": "enforce", "state_dir": "/var/lib/relikey",
+                                                    "pins": {"bundle_key": "b" * 64, "officer_key": "c" * 64},
+                                                    "unlock": {"key_file": "/etc/relikey/keys/unlock.key"}}),
+                                        encoding="utf-8")
+
+
+def test_config_set_changes_only_what_the_guides_ask_for(tmp_path, monkeypatch, capsys):
+    """agent.json belongs to the agent's user: the guides change it through config, each value checked, written whole,
+    given back to the agent (spare walk, 2026-11-30)."""
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    mod = installer("edge", secrets, monkeypatch)
+    owned = []
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: owned.append(engine))
+    assert mod.config_main(["set", "mode=shadow", f"pins.site_key={'a' * 64}", "unlock.self_service=true",
+                            "unlock.max_minutes=30", "--engine", "docker"]) == 0
+    cfg = json.loads((secrets / "agent.json").read_text(encoding="utf-8"))
+    assert cfg["mode"] == "shadow" and cfg["pins"] == {"bundle_key": "b" * 64, "officer_key": "c" * 64, "site_key": "a" * 64}
+    assert cfg["unlock"] == {"key_file": "/etc/relikey/keys/unlock.key", "self_service": True, "max_minutes": 30}
+    assert owned == ["docker"]                       # given back to the agent's user
+    assert "force-recreate agent" in capsys.readouterr().out
+    assert mod.config_main(["set", "pins.site_key="]) == 0      # empty removes it
+    assert "site_key" not in json.loads((secrets / "agent.json").read_text(encoding="utf-8"))["pins"]
+    assert not [p for p in secrets.iterdir() if p.name.startswith(".agent.json")]   # no temporary file left
+    assert mod.config_main(["show"]) == 0
+    assert 'mode = "shadow"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("pair,why", [
+    ("pins.bundle_key=" + "a" * 64, "KEY one of"),           # the enrolment's pins never change this way
+    ("unlock.key_file=/etc/passwd", "KEY one of"),
+    ("state_dir=/tmp", "KEY one of"),
+    ("mode=off", "shadow or enforce"),
+    ("pins.site_key=" + "A" * 64, "64 lower-case hex"),
+    ("unlock.max_minutes=1441", "1 to 1440"),
+    ("unlock.challenge_minutes=5", "10 to 30"),
+    ("unlock.self_service=yes", "true or false"),
+    ("metrics_dir=relative", "absolute path"),
+    ("metrics_dir=/a/../etc", "absolute path"),
+    ("mode", "KEY=VALUE"),
+    ("next_enrolment_key_file=/etc/shadow", "state or key directory"),
+    ("rotation_statement_file=/var/lib/relikey/../x", "state or key directory"),
+    ("clerk.pin_sha256=xyz", "64 lower-case hex"),
+    ("bastion.pin_sha256=" + "a" * 64, "KEY one of"),
+])
+def test_config_set_refuses_and_changes_nothing(tmp_path, monkeypatch, pair, why):
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    before = (secrets / "agent.json").read_text(encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: None)
+    with pytest.raises(SystemExit) as refused:
+        mod.config_main(["set", "mode=shadow", pair])       # a good pair before the bad one is not applied either
+    assert why in str(refused.value.code)
+    assert (secrets / "agent.json").read_text(encoding="utf-8") == before
+
+
+def test_config_reads_an_agent_json_this_user_cannot_read_through_the_engine(tmp_path, monkeypatch):
+    secrets = tmp_path / "secrets"
+    _agent_json(secrets)
+    text = (secrets / "agent.json").read_text(encoding="utf-8")
+    mod = installer("edge", secrets, monkeypatch)
+    real = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self.name == "agent.json":
+            raise PermissionError(13, "denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout=text, stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    assert json.loads(mod.read_agent_json("podman"))["edge"] == "plant-a"
+    assert calls[-1][:3] == ["podman", "unshare", "cat"]
+    assert json.loads(mod.read_agent_json("docker"))["edge"] == "plant-a"
+    assert calls[-1][:3] == ["docker", "run", "--rm"] and calls[-1][-2:] == ["cat", "/s/agent.json"]
+
+
+def test_first_password_shown_once(tmp_path, monkeypatch, capsys):
+    """security review 2026-12: each first password is shown once, to its person, then erased from people.json."""
+    mod = installer("core", tmp_path, monkeypatch)
+    monkeypatch.setattr(mod, "fix_owners", lambda engine: None)
+    people = [{"username": "root", "first_name": "Root", "last_name": "Holder", "password": "s3cret-root"},
+              {"username": "officer", "first_name": "Officer", "last_name": "Name", "password": "s3cret-off"}]
+    (tmp_path / "people.json").write_text(json.dumps(people), encoding="utf-8")
+    with pytest.raises(SystemExit) as piped:     # not a terminal: shown nowhere, erased nowhere
+        mod.first_password_main(["--person", "root"])
+    assert "terminal" in str(piped.value) and "s3cret" not in capsys.readouterr().out
+    assert json.loads((tmp_path / "people.json").read_text(encoding="utf-8"))[0]["password"] == "s3cret-root"
+    monkeypatch.setattr(mod, "on_terminal", lambda: True)
+    assert mod.first_password_main(["--person", "root"]) == 0
+    assert "s3cret-root" in capsys.readouterr().out
+    left = json.loads((tmp_path / "people.json").read_text(encoding="utf-8"))
+    assert "password" not in left[0] and left[0]["shown_at"] and left[1]["password"] == "s3cret-off"
+    with pytest.raises(SystemExit) as again:
+        mod.first_password_main(["--person", "root"])
+    assert "shown once" in str(again.value) and "s3cret" not in str(again.value)
+    with pytest.raises(SystemExit) as stranger:
+        mod.first_password_main(["--person", "nobody"])
+    assert "not one of the first people" in str(stranger.value)

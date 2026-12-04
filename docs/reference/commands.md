@@ -46,6 +46,14 @@
 | `-config` | "/etc/relikey/agent.json" | the agent's configuration, for its enrolment key when -key is not given |
 | `-unlock-key` | "" | this node's software unlock key file (optional: checks the statement names it) |
 
+### relikey-agent promote
+
+| flag | default | meaning |
+|---|---|---|
+| `-config` | "/etc/relikey/agent.json" | the agent's configuration |
+| `-statement` | "" | the site key's promotion statement for this node (kc-edge-site-v2) |
+| `-stale-ok` | false | promote although this node's last verified bundle is older than an hour |
+
 ### relikey-agent targets
 
 | flag | default | meaning |
@@ -102,7 +110,7 @@ options:
                         seed a catalogue entry (risk low|elevated|privileged, default elevated) and a top group
                         carrying it; an edge target names one (repeatable)
   --keyclerk-src KEYCLERK_SRC
-                        a KeyClerk git repository to build v0.29.0 from
+                        a KeyClerk git repository to build v0.31.2 from
   --keyclerk-ref KEYCLERK_REF
                         lab only (with --lab): build KeyClerk from this git ref instead of the pinned tag, tagged
                         localhost/keyclerk:lab-<ref>, to try an unreleased KeyClerk
@@ -141,8 +149,8 @@ options:
 
 ```text
 usage: install.py [-h] --edge EDGE --desk DESK [--desk-ca DESK_CA] [--desk-pin DESK_PIN] --bundle-key BUNDLE_KEY
-                  --officer-key OFFICER_KEY [--sso-provider SSO_PROVIDER] [--engine ENGINE]
-                  [--enrolment-seed-file ENROLMENT_SEED_FILE] [--re-key] [--sso-issuer SSO_ISSUER]
+                  --officer-key OFFICER_KEY [--desk-unlock-key DESK_UNLOCK_KEY] [--sso-provider SSO_PROVIDER]
+                  [--engine ENGINE] [--enrolment-seed-file ENROLMENT_SEED_FILE] [--re-key] [--sso-issuer SSO_ISSUER]
                   [--sso-secret-file SSO_SECRET_FILE] [--sso-client SSO_CLIENT] [--sso-label SSO_LABEL]
                   [--sso-ca SSO_CA] [--ca-bundle CA_BUNDLE] [--warpgate-url WARPGATE_URL]
                   [--enrol-code-file ENROL_CODE_FILE] [--site-keys SITE_KEYS] [--lab]
@@ -175,6 +183,13 @@ the staged key over it there (#134). An edge installed before that moves its key
 
     python deploy/edge/install.py move-keys
 
+agent.json belongs to the agent's user (0600), so it is changed through the installer, never by hand: the settings the
+guides ask for (mode, the site key's pin, the metrics directory, the phoned-unlock options), each checked, written
+whole, given back to the agent. Then recreate the agent:
+
+    python deploy/edge/install.py config show
+    python deploy/edge/install.py config set mode=shadow pins.site_key=<64 hex> [--engine docker]
+
 options:
   -h, --help            show this help message and exit
   --edge EDGE
@@ -183,6 +198,9 @@ options:
   --desk-pin DESK_PIN   or: the SHA-256 pin of the desk's certificate
   --bundle-key BUNDLE_KEY
   --officer-key OFFICER_KEY
+  --desk-unlock-key DESK_UNLOCK_KEY
+                        the desk's unlock key (phoned unlock, decision 0030), as the core's install.py printed it;
+                        without it phoned unlock stays off
   --sso-provider SSO_PROVIDER
   --engine ENGINE
   --enrolment-seed-file ENROLMENT_SEED_FILE
@@ -290,6 +308,10 @@ python realm.py <people.json>     (env: REALM, BROKER_URL, DESK_URL, KC_BOOTSTRA
     python realm.py vendor-link <username> <alias> <subject>
     python realm.py fleet <the fleet page's URL> < secret
     python realm.py fleet-grant|fleet-revoke <username>
+    python realm.py passkey-reset <username>   (a lost passkey: removed, sessions ended, a new one at the next desk sign-in)
+    python realm.py first-people <people.json>   (before removing the bootstrap admin: each first person's passkeys)
+    python realm.py watch             (the broker watch: the protected settings every WATCH_EVERY s, read-only)
     python realm.py setup-client      (an existing realm: add the setup client, as the bootstrap admin)
-    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off)
+    python realm.py setup-on          (turn the setup client on for the next edge, vendor or fleet step, as an admin)
+    python realm.py upgrade           (an existing realm to this release: admin API scope, mapper types, offline off,
 ```

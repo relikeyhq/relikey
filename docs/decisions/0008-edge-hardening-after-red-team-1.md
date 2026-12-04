@@ -23,7 +23,8 @@
    needed to read it) and keeps it until the escrow acknowledges receipt - it never rotates into the void. Using it
    needs physical presence; the system's own log shows the use on recovery and KeyClerk opens an incident. This is a
    recorded exception to KeyClerk 0011a: it is not a broker membership and grants nothing outside that one device.
-4. **Phoned unlock (H4, RT-10), assured edges only.** The person presents their registered hardware key on site; the
+4. **Phoned unlock (H4, RT-10), assured edges only** (amended by 0030: where the ceiling allows, with a per-entry
+   lock-out). The person presents their registered hardware key on site; the
    challenge shows that key's fingerprint and the code unlocks only that key. The approver is on the edge's approver
    list, is never the person, and calls back to a registered number. The unlock key is per edge, in the TPM. Wrong
    codes add delay instead of a hard lock-out; counters survive a reboot.

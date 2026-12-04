@@ -16,7 +16,7 @@ are in [troubleshooting](troubleshooting.md).
 canary gate (`-max-streak`, `-max-age` tune it). `status.html` is a page for the control room; it refreshes itself every
 15 seconds and the agent serves nothing, so you copy it out or serve it yourself.
 
-**Metrics and alerts.** The agent writes `metrics.prom` beside the status and, with `metrics_dir` set in `agent.json`,
+**Metrics and alerts.** The agent writes `metrics.prom` beside the status and, with `metrics_dir` set (`install.py config set metrics_dir=/path`),
 a copy for a collector. The metric names, the node_exporter recipe and seven alerting rules
 (`deploy/edge/relikey-agent.rules.yaml`: silent, unhealthy, bundle refused, action failed, cannot read Warpgate, pulls
 failing, ended) are on [the agent page](../agent.md#metrics). Alert at least on silence and refused bundles.
@@ -128,7 +128,8 @@ The desk starts it (KeyClerk's `rotate_edge`) and the agent follows. The steps, 
    `relikey-agent keygen -out <dir>/enrolment.next.key` (it prints the new key for the desk's officer).
 2. The officer starts the rotation at the desk with it; the edge co-signs the statement with
    `relikey-agent cosign -in rotation.json -out rotation.signed.json -key <dir>/enrolment.next.key`.
-3. Put `next_enrolment_key_file` and `rotation_statement_file` in `agent.json`, restart the agent, and let the desk's
+3. Stage both (`python deploy/edge/install.py config set next_enrolment_key_file=<the key> rotation_statement_file=<the
+   statement>`, paths inside the agent's container), restart the agent, and let the desk's
    security officer complete the rotation.
 4. With a fleet, an officer approves the handover on the fleet page.
 
@@ -149,8 +150,8 @@ The front's certificate is the file `deploy/secrets/front.crt` with its key `fro
   Whether `restart front` is enough on your engine is not measured here (the other services share the front's namespace);
   the `down` and `up -d` path from [the core's README](../../deploy/core/README.md#on-podman) is the documented one.
 - **What the edges need.** An edge that checks the desk by CA (`clerk.ca_file`) keeps working when the new certificate has
-  the same issuing CA. An edge that pins the certificate (`clerk.pin_sha256`) refuses the new one: edit the pin in its
-  `agent.json` and restart the agent. The installer prints the new pin. Fleet enrolment codes pin the CA, so a renewed
+  the same issuing CA. An edge that pins the certificate (`clerk.pin_sha256`) refuses the new one: set the new pin
+  (`python deploy/edge/install.py config set clerk.pin_sha256=<pin>`) and restart the agent. The installer prints the new pin. Fleet enrolment codes pin the CA, so a renewed
   leaf does not void them; a different CA does (re-run `python deploy/core/fleet_page.py --host <name>` and open new
   slots).
 - **The local CA.** The installer's local CA lasts ten years and its leaf 825 days. Re-running the installer keeps the
@@ -177,7 +178,9 @@ only to the targets its leases name: the agent refuses to assign a role that rea
 - **Add:** `add_edge.py` on the core, then the edge's installer, enrolment and `targets.py`: the install guide's steps
   [2 to 5](install.md#2-register-the-edge-at-the-broker).
 - **Make it known to the fleet:** `python deploy/core/fleet_edge.py --edge <name> --key <public key>`; `--remove` forgets
-  it (the inventory drops it too).
+  it (the inventory drops it too). Once the fleet's officer registry is anchored, a listed edge counts only when an
+  officer activated it: enrol it by code (an officer activates the slot) or approve its key rotation; until then the
+  page shows it refused and its reports are not taken (decision 0032 point 8).
 - **End it:** the desk ends an edge (KeyClerk). The agent verifies the sealed notice, removes all access and stays ended:
   to use that edge again, enrol it again. Not covered: removing the edge's client at the broker.
 
@@ -185,6 +188,10 @@ only to the targets its leases name: the agent refuses to assign a role that rea
 A site that wants a second box gets a warm spare: a second node of the same edge that keeps its verified bundle
 current and changes nothing, until an operator on site makes it the active node. It takes over by hand, in minutes;
 automatic failover is designed (0028 option A) and built only when a site needs it.
+
+A spare needs KeyClerk 0.31.2 at the core, whose desk enrols the second node and the site key through its own changes
+(`enrol_edge` or `rotate_edge` with `node2` and `site_key`, the site key's pin made with `edge_cli site-pin`). The
+agent's side is built and tested against KeyClerk's reference; the takeover on a ReliKey core is not walked yet.
 
 **Set it up**
 1. On the active node, make the site keys once: `python deploy/edge/install.py site-keys --out <dir>` (a new SSH host
@@ -194,15 +201,31 @@ automatic failover is designed (0028 option A) and built only when a site needs 
 2. Install the spare as any edge (the install guide), with the same `--edge`, `--warpgate-url` and SSO client secret,
    and `--site-keys <dir>`: it then shows people the same host key and certificate. Its enrolment key is its own.
 3. Enrol the spare's enrolment key at the desk as the edge's second node (KeyClerk: the officer's statement names two
-   nodes). Do not add it to the fleet yet: the fleet takes one key per edge (decision 0026 point 15).
-4. Put the spare's agent in shadow mode (`"mode": "shadow"` in its `agent.json`) and start the pod without the site's
-   address: it pulls and verifies the edge's bundles and keeps its floors, and changes nothing in its Warpgate. A
+   nodes), with the site's physical key on record as the edge's `site_key`. Do not add it to the fleet yet: the fleet
+   takes one key per edge (decision 0026 point 15).
+4. On the spare, pin the site key and put the agent in shadow mode, then start the pod without the site's
+   address:
+
+       python deploy/edge/install.py config set mode=shadow pins.site_key=<the site key's public half, 64 hex>
+
+   It pulls and verifies the edge's bundles and keeps its floors, and applies no lease to its Warpgate; it does keep
+   its Warpgate hardened (no self-service credentials, no password SSH, API tokens of at most an hour), which only
+   takes powers away. A
    spare kept switched off instead grants nothing at takeover until it reaches the desk once, so on a site that can be
    cut off, keep it warm.
 
 **Take over**
 1. Power the failed node off, or take it off the network. It must not come back beside the spare.
-2. On the spare: set `"mode": "enforce"` in `agent.json`, give it the site's address, and restart the agent
+2. With the site key, sign a promotion statement for the spare (KeyClerk's `edge_cli site-statement --purpose
+   promotion`, cosigned by the site key and the spare's enrolment key) and put it in the spare's key directory as
+   `deploy/secrets/keys/promotion.json`. The statement is `kc-edge-site-v2` and valid for at most a day: sign it when
+   you take over, not in advance. Record the promotion on the spare:
+   `podman compose -f deploy/edge/compose.yaml run --rm --no-deps agent promote -config /etc/relikey/agent.json
+   -statement /etc/relikey/keys/promotion.json`. It refuses a statement for another edge or node, one the site key did
+   not sign, one no newer than the last promotion, and one past its `not_after` (judged at the later of the spare's
+   clock and the newest signed time it holds, so a clock set back does not help), each with the next step; the agent then reports a break-glass
+   activation and the desk raises its incident.
+3. On the spare: `python deploy/edge/install.py config set mode=enforce`, give it the site's address, and restart the agent
    (`podman compose -f deploy/edge/compose.yaml up -d --force-recreate agent`). It applies the leases of the bundle it
    holds at its first tick and pulls a newer one when it reaches the desk.
    Announce the address so clients find the spare at once: for IPv4 a gratuitous ARP
@@ -211,13 +234,18 @@ automatic failover is designed (0028 option A) and built only when a site needs 
    answers for the address (duplicate address detection) and marks it `dadfailed` if the failed node is still on the
    network: take that as the sign to finish step 1, not as a fault to work around. IPv6 is not yet walked end to end
    (see the issue on IPv6 support).
-3. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
-   takes its reports.
-4. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address.
+4. On the core: `python deploy/core/fleet_edge.py --edge <name> --key <the spare's enrolment public key>`, so the fleet
+   knows its key. In an anchored fleet an officer then activates it: open an enrolment slot for the edge on the fleet
+   page and enrol the spare by code with the same key; until then the page shows the edge refused (decision 0032).
+5. The failed node, once repaired, returns only as the spare: shadow mode, without the site's address, and with its old promotion
+   record removed (`activation.json` in the agent's state volume), so it needs a new promotion before it may enforce
+   again. A spare refuses enforce mode until its promotion is recorded. Leave `promotion-floor` beside it in place: it
+   holds the time of the last statement that promoted this node, so that statement can never promote it again. A
+   spare in shadow mode grants no phoned unlock; the node that enforces does.
 
-Not covered yet: the takeover's report to the desk. The agent's `promote` command, which checks the site key's
-promotion statement and reports a break-glass activation (edge protocol 1.5), comes with the agent's protocol 1.5
-release. Until then the desk sees the spare's node start reporting, and the takeover is recorded by the operator.
+Promotion statements are `kc-edge-site-v2` (edge protocol 1.6, KeyClerk 0.29.0): a core on KeyClerk 0.28 makes
+`kc-edge-site-v1`, which this agent no longer accepts as a promotion: the core and the agent move to 0.29 in the
+same release, the core first.
 
 ## Remove a person
 End their memberships at the desk. Their leases end within seconds on every edge, and the agent closes their open
@@ -242,6 +270,50 @@ Keycloak's own administration, which bypasses all three:
   pools and approvals; partners get their people through KeyClerk's desk.
 - Keep the broker's admin console for its own upkeep (the realm's settings, a person disabled at once as in
   [Remove a person](#remove-a-person)), as your own administrator account, never through KeyClerk's clients.
+
+## Phoned unlock
+For a person with no live lease who needs a target while the edge cannot reach the core: a second person at the core
+approves one short access over the phone (decision 0030; the commands are in
+[the agent page](../agent.md#phoned-unlock-decision-0030)).
+
+**The officer's consent.** Each unlock is judged by the edge's sealed ceiling as its own kind (edge protocol 1.7). A
+ceiling without unlock rules refuses every challenge and says so; that is how every edge starts, and how it stays after
+an upgrade until the officer decides. To allow it, the edge officer seals a ceiling with unlock rules, for example
+`edge_cli ceiling ... --unlock-targets plc-ssh --unlock-roles plc-operators --unlock-max-minutes 60`
+(`--unlock-persons` names people, `--unlock-basic` allows it on an edge not attested assured), and sets it as usual.
+A role counts only through the person's low-class lease for that target. The core's policy (KeyClerk's edge.rego,
+`unlock_max_minutes` and `unlock_per_hour`) can only shorten and cap what the node allows.
+
+**Upgrading.** Upgrade every edge's agent before the officer seals unlock rules: an agent before edge protocol 1.7
+refuses a ceiling with them, and with it every lease.
+
+**Set up.**
+1. A new edge: the core's installer prints the desk's unlock key; give it to the edge's installer as
+   `--desk-unlock-key`. The edge's installer makes the node's unlock key and prints its public half: the officer names
+   it in the enrolment statement (`--unlock-key`), and the edge cosigns as usual.
+2. An edge installed before: `python deploy/edge/install.py unlock-key --desk-unlock-key KEY` makes the node's unlock
+   key, pins the desk's, and prints the node's key for a rotation statement (the officer proposes `rotate_edge` naming
+   it; the edge cosigns with `relikey-agent cosign -unlock-key /etc/relikey/keys/unlock.key`). Then recreate the agent.
+3. Run `deploy/edge/targets.py` once after either, so the agent knows the targets and their roles.
+
+**Run it** (the site admin, in the agent's container, the person beside them with their security key):
+1. `relikey-agent unlock-challenge -person op:ANCHOR -target T -minutes M -ssh-key person.pub`: prints the text to sign.
+2. The person signs it with their security key (touch, and the PIN unless the site dropped it):
+   `printf '%s' 'TEXT' | ssh-keygen -Y sign -f KEY -n relikey-unlock > proof.sig`, then
+   `relikey-agent unlock-prove -nonce N -proof proof.sig`: prints edge, node, person, target, key fingerprint, nonce and
+   minutes.
+3. The person calls an unlock approver of this edge (never themselves). The approver calls them back on a number they
+   already hold, enters the values at the desk, and reads back the code.
+4. `relikey-agent unlock -nonce N -code CODE` (with `-minutes` when the approver approved fewer): prints the account
+   (`unlock-...`) and a receipt the person reads back to the approver, who notes it at the desk. The agent applies it at
+   its next tick, and its next report tells the desk about the grant.
+
+**What to expect.** The grant ends after its minutes or at the next reboot, whichever is first. Three wrong codes drop a
+challenge (start a new one); five within an hour lock out unlock for 30 minutes. If right codes keep failing, the
+desk's unlock key may have been rotated: pin the new one (step 2 above). `relikey-agent unlock-status` lists pending
+challenges, live grants and lock-outs; every step is an event in the chain (`relikey.unlock.*.v1`) for the officer's
+review with KeyClerk's incident. The self-service account (`unlock.self_service`) is off, and how a visitor reaches it
+is not built yet.
 
 ## Stop and start
 Stopping an edge makes the system behind it unreachable. Stopping the core leaves open leases running to the bundle's

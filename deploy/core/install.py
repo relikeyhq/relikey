@@ -16,13 +16,18 @@ starts the rest and prints what an edge's install.py needs: the desk's certifica
 import argparse
 import datetime
 import hashlib
+import io
 import ipaddress
 import json
 import os
+import platform
 import re
 import secrets
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -30,8 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 CORE = ROOT / "deploy" / "core"
-KEYCLERK_VERSION = "0.29.0"                      # model/components.yaml, id clerk
-KEYCLERK_COMMIT = "c611f716a03e7ce8b92a0e7ae6a14b0f49f14185"   # the signed tag v0.29.0 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
+KEYCLERK_VERSION = "0.31.2"                      # model/components.yaml, id clerk
+KEYCLERK_POLICIES = ("ceiling", "edge", "identity", "second_key", "tree", "view", "visits")   # in v0.31.2
+KEYCLERK_COMMIT = "20456c262a3ff6c8bb8a65e8a2be6f39b0773c82"   # the signed tag v0.31.2 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
 KEYCLERK_UID = 10001
 HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 
@@ -49,7 +55,7 @@ def pinned_busybox(image_file: Path) -> str:
 BUSYBOX = pinned_busybox(CORE / "Dockerfile.fleet")   # also fleet_page.py's helper
 
 
-CLERK_READS = ("keyclerk-writer.secret", "keyclerk-reader.secret", "relikey-setup.secret", "keyclerk-mgmt.token", "records.key", "records.pub",
+CLERK_READS = ("keyclerk-writer.secret", "keyclerk-reader.secret", "relikey-setup.secret", "relikey-watch.secret", "keyclerk-mgmt.token", "records.key", "records.pub",
                "keyclerk-seed.yaml", "people.json", "mark.key", "identity.pub")   # compose.yaml: mounted into containers running as KEYCLERK_UID
 
 
@@ -177,6 +183,75 @@ def write_identity_key() -> Path:
                  keep=False)
 
 
+def unbuilt_policies(tree: Path) -> list[str]:
+    """The policies a KeyClerk tree carries only as their build record: from 0.31 the compiled WebAssembly is out of
+    git (KeyClerk's Scorecard Binary-Artifacts), and its release compiles each one from source against its record."""
+    pol = tree / "keyclerk" / "policy"
+    return sorted(r.name.removesuffix(".build") for r in pol.glob("*.wasm.build") if not (pol / r.stem).exists())
+
+
+def build_keyclerk(engine: str, src: str, ref: str, image: str, expect: tuple[str, ...] = ()) -> None:
+    """KeyClerk's image from ref (already verified when pinned): the tree from git archive, its policies compiled the
+    way KeyClerk's release compiles them (its tools/fetch_opa.py, a pinned OPA checked by sha256, then
+    tools/build_policy.py --from-records, which writes a policy only when its bytes are its record's), then KeyClerk's
+    own Containerfile. Nothing in the image is taken from KeyClerk's CI. For the pinned release ref is the pinned
+    commit itself, archived without replace objects or local export attributes (so the tree is the signed one), and
+    expect names every policy the release must carry, so a tree missing one is refused even with no record for it."""
+    work = Path(tempfile.mkdtemp(prefix="relikey-keyclerk-"))
+    try:
+        tree, tools = work / "tree", work / "opa"
+        tree.mkdir()
+        tools.mkdir()
+        info = Path(subprocess.run(["git", "-C", src, "rev-parse", "--git-path", "info/attributes"], capture_output=True,
+                                   text=True, cwd=src).stdout.strip() or "/nonexistent")
+        if not info.is_absolute():
+            info = Path(src) / info
+        if info.exists() and "export-" in info.read_text(encoding="utf-8", errors="replace"):
+            sys.exit(f"{info} changes what git archive exports (export-ignore or export-subst): remove it, then run "
+                     "this installer again; the image is built only from the signed tree as it is")
+        archive = subprocess.run(["git", "--no-replace-objects", "-C", src, "archive", "--end-of-options", ref],
+                                 capture_output=True)
+        if archive.returncode != 0:
+            sys.exit(f"git archive {ref} failed in {src}: {archive.stderr.decode(errors='replace').strip()}; check that "
+                     "the ref exists there, then run this installer again: it keeps every secret it wrote")
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as t:
+            t.extractall(tree, filter="data")
+        missing = unbuilt_policies(tree)
+        if missing:
+            if platform.machine().lower() not in ("x86_64", "amd64"):
+                sys.exit(f"KeyClerk {ref} ships its policies as source ({', '.join(missing)}), and its OPA pin is for "
+                         "linux/amd64 only: build the image on an amd64 host, or use KeyClerk's published image")
+            # the tag's own tools run on this host: isolated mode (-I), and only what they need from the environment
+            keep = ("HOME", "LANG", "TMPDIR", "SSL_CERT_FILE", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
+            env = {k: os.environ[k] for k in keep if k in os.environ}
+            env["PATH"] = f"{tools}{os.pathsep}/usr/local/bin{os.pathsep}/usr/bin{os.pathsep}/bin"
+            for step in (["tools/fetch_opa.py", "--dest", str(tools / "opa")], ["tools/build_policy.py", "--from-records"]):
+                r = subprocess.run([sys.executable, "-I", *step], cwd=tree, env=env, capture_output=True, text=True)
+                if r.returncode != 0:
+                    sys.exit(f"KeyClerk {ref}: {step[0]} failed, so its policies cannot be compiled and its desk would "
+                             f"answer 500 on every policy call; refusing to build it.\n{(r.stdout + r.stderr).strip()}\n"
+                             "Check this host reaches github.com (OPA's release), then run this installer again")
+            still = unbuilt_policies(tree)
+            if still:
+                sys.exit(f"KeyClerk {ref}: {', '.join(still)} not compiled to their records; refusing to build it")
+            print(f"KeyClerk {ref}: {len(missing)} policies compiled from source and checked against their records")
+        pol = tree / "keyclerk" / "policy"
+        if expect:   # the pin and the tag must name the same policies: a bump that adds one fails here, not at run time
+            recorded = sorted(r.name.removesuffix(".wasm.build") for r in pol.glob("*.wasm.build"))
+            if recorded != sorted(expect):
+                sys.exit(f"KeyClerk {ref} records the policies {', '.join(recorded)}; KEYCLERK_POLICIES names "
+                         f"{', '.join(sorted(expect))}. Update KEYCLERK_POLICIES with the pin (deploy/core/install.py), "
+                         "then run this installer again")
+        absent = [n for n in expect if not (pol / f"{n}.wasm").exists()]
+        if absent:
+            sys.exit(f"KeyClerk {ref}: the policies {', '.join(absent)} are missing from the tree (KEYCLERK_POLICIES "
+                     "names every one the pinned release carries); refusing to build a desk without them")
+        # -f names the Containerfile: podman finds it by default, docker only looks for "Dockerfile" (full-stack run)
+        subprocess.run([engine, "build", "-f", str(tree / "Containerfile"), "-t", image, str(tree)], check=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def upgrade_029_main(argv: list[str]) -> int:
     """An installed core moves to KeyClerk 0.29.0: the checking signer builds every edge bundle and pins the
     reconciler's identity map. Run it after updating the checkout, before starting the new images: the identity key
@@ -226,9 +301,51 @@ def upgrade_029_main(argv: list[str]) -> int:
     return 0
 
 
+def on_terminal() -> bool:
+    """Whether the output is a terminal: a first password is shown on the screen, never written to a pipe or a log."""
+    return sys.stdout.isatty()
+
+
+def first_password_main(argv: list[str]) -> int:
+    """Show one first person their temporary password, once, with them at the screen; it is then erased from
+    people.json, so no one person keeps every first password (security review 2026-12). realm.py first-people checks
+    the hand-over before the bootstrap admin goes."""
+    a = argparse.ArgumentParser(prog="install.py first-password", description=first_password_main.__doc__.splitlines()[0])
+    a.add_argument("--person", required=True, help="the person's broker username (the part of their e-mail before @)")
+    a.add_argument("--engine", default="podman")
+    o = a.parse_args(argv)
+    path = SECRETS / "people.json"
+    if not path.exists():
+        sys.exit(f"{path}: deleted, so the first people were handed over already. A person who lost their passkey: "
+                 "realm.py passkey-reset (deploy/core/README.md)")
+    people = json.loads(path.read_text(encoding="utf-8"))
+    p = next((q for q in people if q["username"] == o.person), None)
+    if p is None:
+        sys.exit(f"{o.person}: not one of the first people; they are " + ", ".join(q["username"] for q in people))
+    if "password" not in p:
+        sys.exit(f"{o.person}: their first password was shown at {p.get('shown_at', '?')}, and it is shown once. If "
+                 "it did not reach them, or it no longer works when they first sign in, someone else may have used it: "
+                 "do not hand over. Set a new temporary password for them in the broker's admin console with them "
+                 "present (Users, Credentials, Reset password, Temporary on), and check with realm.py first-people")
+    if not on_terminal():
+        sys.exit("first-password shows the password on the screen only: run it in a terminal, with the person "
+                 "present, not piped to a file or a log. Nothing was shown or changed.")
+    print(f"First password for {p['first_name']} {p['last_name']} ({o.person}), for them alone, shown once:")
+    print(f"    {p['password']}")
+    print("They sign in at the desk with it at once, set their own password and register their passkey. If it does not "
+          "work, stop: someone else used it (deploy/core/README.md, After install).")
+    del p["password"]
+    p["shown_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    write("people.json", json.dumps(people, indent=1) + "\n", keep=False)
+    fix_owners(o.engine)
+    return 0
+
+
 def main() -> int:
     if sys.argv[1:2] == ["upgrade-0.29"]:
         return upgrade_029_main(sys.argv[2:])
+    if sys.argv[1:2] == ["first-password"]:
+        return first_password_main(sys.argv[2:])
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--broker-host", required=True, help="the broker's name: sign-in for people and edges")
     a.add_argument("--desk-host", required=True, help="the desk's name, for people")
@@ -304,6 +421,7 @@ def main() -> int:
     write("keyclerk-writer.secret", secrets.token_urlsafe(32) + "\n")
     write("keyclerk-reader.secret", secrets.token_urlsafe(32) + "\n")
     write("relikey-setup.secret", secrets.token_urlsafe(32) + "\n")   # the realm's setup client (stack attack C1)
+    write("relikey-watch.secret", secrets.token_urlsafe(32) + "\n")   # the broker watch's read-only client
     write("keyclerk-mgmt.token", secrets.token_urlsafe(32) + "\n")   # the desk's management listener bearer (>=32 chars, 0018)
     # the reconciler signs the broker's high-water mark with its own Ed25519 key (KeyClerk 0.27.0): only it reads this
     write("mark.key", secrets.token_bytes(32).hex() + "\n")
@@ -379,7 +497,8 @@ def main() -> int:
         ref, image = f"v{KEYCLERK_VERSION}", f"localhost/keyclerk:{KEYCLERK_VERSION}"
         if o.keyclerk_ref:   # a lab trying an unreleased KeyClerk: its own image name, never the pinned one
             ref, image = o.keyclerk_ref, "localhost/keyclerk:lab-" + "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in o.keyclerk_ref)
-            print(f"lab: KeyClerk built from {ref} as {image}, not the pinned v{KEYCLERK_VERSION}", file=sys.stderr)
+            print(f"lab: KeyClerk built from {ref} as {image}, not the pinned v{KEYCLERK_VERSION}: this runs {ref}'s "
+                  "own tools on this host, unverified", file=sys.stderr)
         if not o.keyclerk_ref:   # the pinned release: a good signature from the pinned key, on the pinned commit
             signers = CORE / "keyclerk.allowed_signers"
             v = subprocess.run(["git", "-C", o.keyclerk_src, "-c", f"gpg.ssh.allowedSignersFile={signers}", "tag", "-v", ref],
@@ -394,12 +513,10 @@ def main() -> int:
                 sys.exit(f"KeyClerk {ref} resolves to {commit or 'nothing'}, not the pinned {KEYCLERK_COMMIT}; "
                          "refusing. A moved tag is never built: fetch the tags again from KeyClerk's own repository "
                          "(git fetch --tags --force), and if it still differs, report it to the ReliKey maintainers")
-        archive = subprocess.Popen(["git", "-C", o.keyclerk_src, "archive", "--end-of-options", ref], stdout=subprocess.PIPE)
-        # -f names the Containerfile: podman finds it by default, docker only looks for "Dockerfile" (full-stack run)
-        subprocess.run([o.engine, "build", "-f", "Containerfile", "-t", image, "-"], stdin=archive.stdout, check=True)
-        if archive.wait() != 0:
-            sys.exit(f"git archive {ref} failed in {o.keyclerk_src} (its message is above); check that the ref exists "
-                     "there, then run this installer again: it keeps every secret it wrote")
+        if o.keyclerk_ref:
+            build_keyclerk(o.engine, o.keyclerk_src, ref, image)
+        else:   # the commit the signature was checked on, not the tag name again
+            build_keyclerk(o.engine, o.keyclerk_src, KEYCLERK_COMMIT, image, KEYCLERK_POLICIES)
         if o.keyclerk_ref:
             with open(SECRETS / "core.env", "a", encoding="utf-8") as f:
                 f.write(f"KEYCLERK_IMAGE={image}\n")
@@ -443,13 +560,17 @@ def main() -> int:
     else:
         subprocess.run(compose + ["up", "-d", "--no-recreate", "reconcile"], check=True)
 
-    bundle_key = ""
+    bundle_key, unlock_key = "", ""
+    # the desk's bundle key, and its unlock key for phoned unlock (decision 0030; kc-unlock-v2), one per line
     probe = ("import json,urllib.request;r=urllib.request.Request('http://127.0.0.1:8091/api/v1/edge-key',"
-             f"headers={{'Host':'{hosts[2]}'}});print(json.load(urllib.request.urlopen(r,timeout=5))['key'])")
+             f"headers={{'Host':'{hosts[2]}'}});d=json.load(urllib.request.urlopen(r,timeout=5));"
+             "print(d['key']);print(d.get('unlock_key') or '')")
     for _ in range(40):
         r = subprocess.run(compose + ["exec", "-T", "desk", "python", "-c", probe], capture_output=True, text=True)
-        if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{64}", r.stdout.strip()):
-            bundle_key = r.stdout.strip()
+        lines = r.stdout.split()
+        if r.returncode == 0 and lines and re.fullmatch(r"[0-9a-f]{64}", lines[0]):
+            bundle_key = lines[0]
+            unlock_key = lines[1] if len(lines) > 1 and re.fullmatch(r"[A-Za-z0-9_-]{87}", lines[1]) else ""
             break
         time.sleep(3)
     pin = leaf_pin((SECRETS / "front.crt").read_text(encoding="utf-8"))
@@ -461,12 +582,18 @@ def main() -> int:
                        + (["--lab"] if o.lab else []), check=True)
     print(f"core up: broker https://{hosts[0]}{suffix}, desk https://{hosts[1]}{suffix}, edges https://{hosts[2]}{suffix}")
     print(f"the desk's bundle key: {bundle_key or 'not read yet: the desk is still starting; GET /api/v1/edge-key'}")
+    print(f"the desk's unlock key (phoned unlock): {unlock_key or 'not read: GET /api/v1/edge-key, unlock_key'}")
     print(f"the front's certificate pin: {pin}" + (f"  (or the CA: {shown(ca)})" if ca.exists() else ""))
     print(f"an edge reaches two names: the broker's ({hosts[0]}, Warpgate's OIDC issuer) and the edge-facing one:")
     print("  python deploy/edge/install.py --edge <name> --desk https://" + hosts[2] + suffix +
-          f" --desk-pin {pin} --bundle-key {bundle_key or '<bundle key>'} --officer-key <the edge officer's key>")
-    print(f"first sign-in: the people seeded, temporary passwords in {shown(SECRETS / 'people.json')};"
-          " each sets a password and registers a passkey. Then remove the bootstrap admin (deploy/core/README.md).")
+          f" --desk-pin {pin} --bundle-key {bundle_key or '<bundle key>'} --officer-key <the edge officer's key>"
+          + (f" --desk-unlock-key {unlock_key}" if unlock_key else ""))
+    if (SECRETS / "people.json").exists():
+        print("first sign-in: the people are seeded. Show each their first password, once, with them alone at the "
+              "screen: python deploy/core/install.py first-password --person <username> (" +
+              ", ".join(p["username"] for p in json.loads((SECRETS / "people.json").read_text(encoding="utf-8")))
+              + "). Each signs in at the desk at once, sets a password and registers a passkey. Then realm.py first-people, "
+              "and remove the bootstrap admin (deploy/core/README.md).")
     return 0
 
 

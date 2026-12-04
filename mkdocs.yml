@@ -55,6 +55,7 @@ nav:
       - Architecture: architecture.md
       - The edge agent: agent.md
       - The fleet: fleet.md
+      - Signed updates: updates.md
       - The KeyClerk edge interface: keyclerk-edge-interface.md
       - Decisions: decisions/README.md
   - Look it up:

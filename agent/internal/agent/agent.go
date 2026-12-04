@@ -6,7 +6,8 @@
 // One goroutine owns the loop (no shared mutable state). Every tick it recomputes the
 // live leases from the stored, verified bundle at the trusted time, so leases end on the
 // edge without asking anyone; every pull it verifies a new bundle against the floors.
-// In shadow mode it computes and reports the plan and never changes the bastion: the canary.
+// In shadow mode it computes and reports the plan and changes no lease on the bastion: the canary. A cold spare (it
+// pins the site key) still keeps its own bastion hardened in shadow mode (HardenInShadow), which only takes powers away.
 package agent
 
 import (
@@ -35,6 +36,7 @@ import (
 	"relikey/agent/internal/kcedge"
 	"relikey/agent/internal/keyclerk"
 	"relikey/agent/internal/state"
+	"relikey/agent/internal/unlock"
 	"relikey/agent/pkg/events"
 	"relikey/agent/pkg/fleetproto"
 )
@@ -49,14 +51,23 @@ const (
 
 // Agent wires the parts. All fields are set by the caller (cmd/relikey-agent).
 type Agent struct {
+	// Lab: agent.json's lab flag, which waives guards; reported as drift every tick (E-L2)
+	Lab      bool
 	Pins     kcedge.Pins
 	Provider string                       // the SSO provider name in Warpgate (decision 0010)
 	decl     *keyclerk.BastionDeclaration // the last declaration read (edge protocol 1.4), nil until one is
 	declAt   time.Time
 	// System names the bastion in removal confirmations (edge protocol 1.4): its adapter kind, "warpgate" by default.
-	System  string
-	Mode    Mode
-	Version string
+	System string
+	// ActivationFile holds how this node became active (relikey-agent promote writes it; edge protocol 1.5 section
+	// 7.3); read at each report, so a promotion is reported without a restart. Empty or absent: no activation.
+	ActivationFile string
+	Mode           Mode
+	// HardenInShadow makes a node in shadow mode restore the bastion settings ReliKey depends on (no self-service
+	// credentials, no password SSH, API tokens capped at an hour) while still applying no lease: a cold spare's own
+	// bastion (decision 0028), never an operator's existing bastion under a trial in shadow mode.
+	HardenInShadow bool
+	Version        string
 	// Release is the bare version the fleet report carries ("v0.27.0", "dev-26734a855cd6"); Version is the display
 	// string with the program, commit and Go (full-stack run 5: the display string failed the report's format).
 	Release string
@@ -69,9 +80,12 @@ type Agent struct {
 	Pull    time.Duration // pull interval (default 60s), jittered 10%: the floor between pulls
 	// Wait is the long-poll hold asked of the desk (KeyClerk decision 0026, at most 55 s); 0 pulls plainly. A held
 	// answer is followed by the next long-poll at once; an immediate answer or a failure by the jittered interval.
-	Wait        time.Duration
-	Grace       time.Duration // removals may finish this long after a shutdown signal (default 5s)
-	StatusEvery int           // look at the status every N ticks (default 1)
+	Wait  time.Duration
+	Grace time.Duration // removals may finish this long after a shutdown signal (default 5s)
+	// PullStall: no bundle for this long while the agent keeps asking is drift, sent to the fleet as
+	// bundle_pulls_failing (default 30m; security review 2026-12).
+	PullStall   time.Duration
+	StatusEvery int // look at the status every N ticks (default 1)
 	// StatusHeartbeat bounds how long the status files go unwritten while nothing in them changes (default 60 s). The
 	// files are rewritten when their content changes, else at this heartbeat, so `updated` in status.json and
 	// relikey_agent_status_updated_seconds are never older than it on a live agent; keep it well below the canary
@@ -85,6 +99,12 @@ type Agent struct {
 	// Governed loads the bastion roles only leases grant, read every tick (apply.ParseGoverned); an unmanaged account
 	// holding one is reported, never changed (full-stack run 2, finding 8). Nil leaves unmanaged accounts unchecked.
 	Governed func() (map[string]bool, error)
+	// UnlockDir and UnlockSetup turn on phoned unlock (decision 0030): the state directory the commands share, and
+	// this node's unlock settings for a state. Nil: no phoned unlock.
+	UnlockDir   string
+	UnlockSetup func(st *unlock.State) (unlock.Params, error)
+	// unlockJudge replaces unlock.CeilingJudge in tests: the ceiling denies kind unlock until edge protocol 1.7.
+	unlockJudge func(ceiling string) func(person, target, role string, minutes int) error
 	// Events receives the monitoring events (decision 0025: CloudEvents with OCSF data, the platform's alert-event
 	// fields), one JSON line per Write, chained and sequenced (point 2; events.Chain); nil emits nothing.
 	Events io.Writer
@@ -96,6 +116,7 @@ type Agent struct {
 	fleetSeq     int64
 	fleetLast    time.Time // monotonic: when the last report went, so a clock set back cannot stall reports
 	fleetSending atomic.Bool
+	lastPullOK   atomic.Int64 // the boot clock at the last pull the desk answered (E-M7)
 
 	statusKey []byte    // the status last written, without its per-tick fields (Status.content)
 	statusAt  time.Time // monotonic: when the status files were last written
@@ -290,6 +311,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	a.Log.Info("agent started", "edge", a.Pins.Edge, "mode", a.Mode, "version", a.Version)
 	a.emitStarted()
+	a.lastPullOK.Store(int64(a.Clock.Boot()))
 	a.reconcile(ctx)
 	a.pull(ctx)
 	tick := time.NewTicker(a.Tick)
@@ -410,6 +432,7 @@ func (a *Agent) handlePull(ctx context.Context, got keyclerk.Pulled, err error) 
 		return
 	}
 	a.st.PullsOK++
+	a.lastPullOK.Store(int64(a.Clock.Boot()))
 	rec := a.Store.Get()
 	if got.Ended != nil {
 		reason, err := kcedge.VerifyEnded(*got.Ended, a.Pins, hex.EncodeToString(a.Clerk.EnrolmentKey()))
@@ -439,6 +462,9 @@ func (a *Agent) handlePull(ctx context.Context, got keyclerk.Pulled, err error) 
 		// held-back bundle delivered after a wall clock set back cannot re-anchor the edge in the past (edge protocol 1.5).
 		// Asked before the same-bundle shortcut: a bundle stored without it must not wait for a new serial.
 		at, boot, err := a.deskTime(ctx)
+		if err == nil {
+			err = notBeforeNewest(at, rec.Floors.Newest)
+		}
 		if err != nil {
 			if same { // stored already, its reductions with it
 				a.st.LastRefusal = "no bundle is live after a reboot until the desk's time verifies: " + err.Error()
@@ -490,7 +516,7 @@ func (a *Agent) handlePull(ctx context.Context, got keyclerk.Pulled, err error) 
 	}
 	a.Log.Info("bundle verified", "serial", serial, "issued", issued, "live_leases", len(applied.Leases))
 	// Only a verified, stored bundle can count as a change: a refused or replayed one never earns an immediate
-	// re-poll (second red team of 0025: a desk alternating bad answers would otherwise drive a tight loop).
+	// re-poll (second Adversarial review of 0025: a desk alternating bad answers would otherwise drive a tight loop).
 	if d, derr := kcedge.ContentDigest(*got.Bundle, a.Pins); derr == nil {
 		changed, a.digest = d != a.digest, d
 	}
@@ -538,6 +564,23 @@ func (a *Agent) deskTime(ctx context.Context) (time.Time, time.Duration, error) 
 	}
 	at, err := kcedge.VerifyTime(*s, a.Pins, nonce, a.Clock.Boot()-boot)
 	return at, boot, err
+}
+
+// notBeforeNewest refuses a desk time answer earlier than the newest signed time this edge has seen (decision 0007 D3:
+// the edge never believes a time earlier than that; security review 2026-12).
+func notBeforeNewest(at time.Time, newest string) error {
+	if newest == "" {
+		return nil
+	}
+	n, err := kcedge.ParseTime(newest)
+	if err != nil {
+		return fmt.Errorf("the stored newest signed time: %w", err)
+	}
+	if at.Before(n.Add(-kcedge.Skew)) {
+		return fmt.Errorf("the desk's time %s is before the newest signed time this edge has seen (%s): refused, time "+
+			"never goes back", at.Format(time.RFC3339), newest)
+	}
+	return nil
 }
 
 // trustedNow is the moment the agent acts on. Within the boot of the last verified bundle it ratchets the anchor first
@@ -625,13 +668,18 @@ type live struct {
 
 // observe reads Warpgate, with the targets of the roles visit leases grant and the governed roles unmanaged accounts hold.
 func (a *Agent) observe(ctx context.Context, desired apply.Desired) (*apply.Observed, error) {
-	observed, err := apply.Observe(ctx, a.Bastion)
+	var owned map[string]bool
+	if a.Store != nil {
+		owned = a.Store.Get().Owned
+	}
+	observed, err := apply.ObserveOwned(ctx, a.Bastion, owned)
 	if err == nil {
 		err = observed.ReadRoleTargets(ctx, a.Bastion, desired)
 	}
 	if err != nil {
 		return observed, err
 	}
+	a.recordOwned(observed)
 	// The governed roles are the union of the edge's own file and the clerk's signed catalogue: neither source can be
 	// assumed present, and each only adds roles to report (finding 8; KeyClerk decision 0025).
 	governed, sources := map[string]bool{}, 0
@@ -657,6 +705,46 @@ func (a *Agent) observe(ctx context.Context, desired apply.Desired) (*apply.Obse
 	return observed, err
 }
 
+// pullStalled says when no bundle has arrived for PullStall although the agent keeps asking. The leases it holds stay
+// in force (the edge works offline by design), but a revocation since then is not applied here, and while the fleet's
+// reports get through the edge would look healthy: a filter that drops bundle pulls and nothing else looks like this
+// (security review 2026-12). The fleet sees it as the drift code bundle_pulls_failing.
+func (a *Agent) pullStalled() string {
+	stall := a.PullStall
+	if stall <= 0 {
+		stall = 30 * time.Minute
+	}
+	last := a.lastPullOK.Load()
+	if last == 0 {
+		return ""
+	}
+	since := a.Clock.Boot() - time.Duration(last)
+	if since < stall {
+		return ""
+	}
+	return fmt.Sprintf("no bundle has arrived for %s although the edge keeps asking: a revocation made since then is "+
+		"not applied here until one does. Check the path from this edge to the desk (the desk's address, a proxy or "+
+		"a filter that lets other traffic through); the leases this edge holds stay in force until they end",
+		since.Truncate(time.Minute))
+}
+
+// recordOwned keeps the ids of the agent's accounts in its state, written only when the set changes (flash): the
+// accounts made since the last read join it, deleted ones leave it.
+func (a *Agent) recordOwned(o *apply.Observed) {
+	if a.Store == nil {
+		return
+	}
+	ids := o.OwnedIDs()
+	cur := a.Store.Get()
+	if maps.Equal(ids, cur.Owned) || (len(ids) == 0 && len(cur.Owned) == 0) {
+		return
+	}
+	if err := a.Store.SetOwned(ids); err != nil {
+		a.Log.Error("cannot record the agent's accounts; an account whose description is changed may be missed",
+			"err", err)
+	}
+}
+
 // observeTick reads the bastion, asking again within the tick when a read fails transiently (bastion.Transient), so a
 // short network or bastion hiccup does not cost the tick. The tries are bounded by readAttempts, by the tick (no wait
 // starts that would end past it) and by ctx; the last error is returned when none succeeds, and the caller changes
@@ -679,8 +767,9 @@ func (a *Agent) observeTick(ctx context.Context, desired apply.Desired) (*apply.
 	}
 }
 
-// harden checks the bastion settings ReliKey depends on and, in enforce mode, restores them; either way the drift
-// report says what was found (stack attack 2026-10-25, E1 and E4).
+// harden checks the bastion settings ReliKey depends on and, in enforce mode or on a spare in shadow mode
+// (HardenInShadow), restores them; either way the drift report says what was found (stack attack 2026-10-25, E1 and
+// E4). Hardening only takes powers away, so a spare doing it beside the active node grants nothing.
 func (a *Agent) harden(ctx context.Context, o *apply.Observed) {
 	h, ok := a.Bastion.(bastion.Hardener)
 	if !ok {
@@ -694,7 +783,7 @@ func (a *Agent) harden(ctx context.Context, o *apply.Observed) {
 	weak := cur.Weaknesses()
 	switch {
 	case len(weak) == 0:
-	case a.Mode != Enforce:
+	case a.Mode != Enforce && !a.HardenInShadow:
 		o.Notes = append(o.Notes, "the bastion allows "+strings.Join(weak, ", ")+": not changed in shadow mode")
 	default:
 		if err := h.Harden(ctx); err != nil {
@@ -710,6 +799,7 @@ func (a *Agent) reconcile(ctx context.Context) {
 	a.st.Ticks++
 	rec := a.Store.Get()
 	l, now, why := a.live(rec)
+	l.visits = append(l.visits, a.unlockVisits(rec)...)
 	l.leases = a.withEmails(ctx, l.leases)
 	leases := l.leases
 	desired := apply.FromLive(l.leases, l.visits)
@@ -720,7 +810,10 @@ func (a *Agent) reconcile(ctx context.Context) {
 	if err != nil {
 		a.st.ObserveErrors++
 		a.Log.Warn("cannot read Warpgate; nothing changed this tick", "err", err)
-		a.finishTick(nil, why)
+		// Drift as well as a counter, so the fleet page shows a bastion the agent cannot read (the fleet code
+		// bastion_unreadable): nothing is enforced on this edge until it answers again.
+		a.finishTick(nil, append(why, "Warpgate cannot be read after retries, so nothing is enforced this tick: "+
+			err.Error()))
 		return
 	}
 	hctx, hcancel := context.WithTimeout(ctx, 10*time.Second)
@@ -740,6 +833,13 @@ func (a *Agent) reconcile(ctx context.Context) {
 			ectx, cancel := context.WithTimeout(ctx, 60*time.Second)
 			res := apply.Execute(ectx, a.Bastion, a.Provider, plan, a.Grace)
 			cancel()
+			if len(res.Created) > 0 {
+				// recorded before the next read: a description changed seconds after the account was made must not
+				// take it out of the agent's hands (lab run 2026-12-01)
+				if err := a.Store.AddOwned(slices.Collect(maps.Values(res.Created))...); err != nil {
+					a.Log.Error("cannot record the accounts just made as the agent's", "err", err)
+				}
+			}
 			a.st.Executed += int64(res.Done)
 			a.st.Failures += int64(len(res.Failed))
 			failed = len(res.Failed)
@@ -878,6 +978,13 @@ func (a *Agent) finishTick(plan *apply.Plan, why []string) {
 		a.st.MaxStreak = max(a.st.MaxStreak, a.st.NonEmptyStreak)
 		why = append(why, plan.Drift...)
 	}
+	if s := a.pullStalled(); s != "" {
+		why = append(why, s)
+	}
+	if a.Lab {
+		why = append(why, "lab mode is on (agent.json lab: true): the boot-id, time-namespace, state-directory and "+
+			"loopback-bastion guards are waived; never on a production edge")
+	}
 	slices.Sort(why)
 	a.st.Drift = slices.Compact(why)
 	rec := a.Store.Get()
@@ -967,9 +1074,23 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	removals := rec.Removals[:min(len(rec.Removals), kcedge.MaxRemovals)]
-	err := a.Clerk.SendReport(rctx, keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
-		Removals: removals, Bastion: a.declaration(rctx),
-		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}})
+	unlocks := a.unlockReport()
+	rep := keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
+		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(), Unlocks: unlocks,
+		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}}
+	err := a.Clerk.SendReport(rctx, rep)
+	// The desk refuses a whole report for one grant it cannot take (a granted_at ahead of its clock, when this node's
+	// wall clock ran fast). The grants stay in the state for the next report; the rest of the report (the applied
+	// serial, removals, the activation) must not wait behind them.
+	var refused *keyclerk.StatusError
+	if len(unlocks) > 0 && errors.As(err, &refused) && (refused.Status == 400 || refused.Status == 422) {
+		a.Log.Error("the desk refused a report carrying phoned-unlock grants; it is sent without them, and they are "+
+			"reported again later", "err", err, "grants", len(unlocks),
+			"next", "check this node's clock against the desk's: a grant made while the clock ran ahead is refused "+
+				"until the desk's clock passes it")
+		rep.Unlocks, unlocks = nil, nil
+		err = a.Clerk.SendReport(rctx, rep)
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			a.Log.Warn("report not delivered; sent again after the next pull", "err", err)
@@ -977,6 +1098,7 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 		return
 	}
 	a.sendEndedEarly(rctx, rec.EndedEarly)
+	a.unlocksDelivered(unlocks)
 	if len(removals) > 0 { // delivered: drop them, unless the record moved on meanwhile (sent again then; the desk keeps the first)
 		cur := a.Store.Get()
 		if len(cur.Removals) >= len(removals) && slices.Equal(cur.Removals[:len(removals)], removals) {
@@ -1017,7 +1139,7 @@ func (a *Agent) reportToFleet(ctx context.Context) {
 	if a.Fleet == nil {
 		return
 	}
-	// The interval is measured on the monotonic clock; the sequence only guards against replay (red team of
+	// The interval is measured on the monotonic clock; the sequence only guards against replay (adversarial review of
 	// 2026-10-25: gating on the clock-based sequence stalled reports for as long as the clock was set back).
 	if !a.fleetLast.IsZero() && time.Since(a.fleetLast) < a.Pull {
 		return

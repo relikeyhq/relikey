@@ -1,9 +1,9 @@
 # The KeyClerk edge interface
 
 **Source of truth:** `docs/keyclerk-edge-interface.md` in the KeyClerk repository (github.com/keyclerk/keyclerk) and
-the edge protocol specification (github.com/keyclerk/edge-protocol). The agent's vectors come from KeyClerk v0.28.0
-(`agent/internal/kcedge/testdata/SOURCE`, regenerated with `regen.py`); the core image pins KeyClerk 0.29.0. The
-sections below map edge protocol 1.1 to 1.5; the rest of this page records the port at v0.23.0 (commit bd6620f),
+the edge protocol specification (github.com/keyclerk/edge-protocol). The agent's vectors come from KeyClerk v0.31.2
+(`agent/internal/kcedge/testdata/SOURCE`, regenerated with `regen.py`); the core image pins KeyClerk 0.31.2. The
+sections below map edge protocol 1.1 to 1.6; the rest of this page records the port at v0.23.0 (commit bd6620f),
 with KeyClerk decision 0014 and amendments 0014a to 0014d. v0.21.2 and v0.22.0 fixed the
 Go port's findings KC-1 to KC-3 and KC-5 to KC-11 (`a review record kept with the maintainer`); v0.23.0
 adopts KC-4 (amendment 0014d, one signing mode over exact bytes), R-19 (kc-unlock-v2 over P-256) and AG-18 (the ended
@@ -39,7 +39,9 @@ A report carrying every 1.4 member, shaped as the agent sends it, passes KeyCler
 | the ratchet: at least once an hour a new anchor, the later of the wall clock and the anchor plus the boot clock since (#125) | `clock.Ratchet` on the raw readings, kept in the state; the `ratchet` family (4) |
 | a start judged on the earlier reading (`now_start`), from a start anchor set only by verified time | `clock.StartTime`, `LiveAt(now, nowStart)`; the `start_time` family (5) and the three admit cases |
 | the desk's time after a reboot, `GET /api/v1/edge/time`, a sealed `kc-edge-time-v1` bound to the request's nonce | `kcedge.VerifyTime` within 30 s on the boot clock; reductions are stored before it arrives; the `time` family (6) |
-| relay certificates and the site key (section 14) | not read yet: the agent has no relay; the `relays` family (11) waits for it |
+| the site key's statement (section 14): `kc-edge-site-v1`, signed by the pinned site key and the node it names, for one purpose | `kcedge.VerifySite`, the port of `verify_site`; the vectors in `testdata/site.json` come from KeyClerk's own reference at the pinned tag (`gen_site.py`, 11 cases) |
+| a node made active by hand reports `activation {by: break_glass, at, statement}` (section 7.3) | `relikey-agent promote -statement FILE` checks a promotion statement against `pins.site_key`, this edge and this node, refuses one no newer than the last and a node whose last verified bundle is over an hour old (unless `-stale-ok`), and records the activation in the state directory; every report carries it from then on, and the agent checks it again at start before a spare enforces (decision 0028, the spare) |
+| relay certificates and tightenings (section 14) | not read yet: the agent has no relay; the `relays` family (11) waits for it |
 
 A Linux agent from 1.5 needs a 1.5 desk (KeyClerk 0.28.0): after a reboot it asks the desk's time before anything is live.
 
@@ -93,4 +95,4 @@ about ending records must use 0.19.0 or later.
 - 2026-10-23: pinned to v0.21.2; the agent's vectors regenerate from it (`agent/internal/kcedge/testdata/regen.py`).
 - 2026-10-23: v0.19.0 slice D mapped (C-07, C-08, lifecycle).
 - 2026-10-23: v0.17.0 interface first recorded here; replaced by a pointer to KeyClerk's own document for v0.18.0 (wire
-  format v2 after KeyClerk's red team and gap review).
+  format v2 after KeyClerk's Adversarial review and gap review).

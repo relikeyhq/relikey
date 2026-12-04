@@ -92,6 +92,18 @@ func (w *Warpgate) AddUser(username, description string) string {
 	return id
 }
 
+// SetDescription changes a user's description the way an operator could, behind the agent's back.
+func (w *Warpgate) SetDescription(username, description string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for id, u := range w.users {
+		if u.Username == username {
+			u.Description = description
+			w.users[id] = u
+		}
+	}
+}
+
 // OpenSession starts a session for a user on a target, as a sign-in would.
 func (w *Warpgate) OpenSession(username, targetID string) (string, error) {
 	w.mu.Lock()
@@ -128,13 +140,13 @@ func (w *Warpgate) SessionOpen(id string) bool {
 // View is a snapshot of the managed state for assertions: username -> role -> expires.
 type View map[string]map[string]time.Time
 
-// Snapshot returns users with the given description and their active roles.
+// Snapshot returns users whose description starts with the given one, and their active roles.
 func (w *Warpgate) Snapshot(description string) (View, map[string][]string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	v, emails := View{}, map[string][]string{}
 	for _, u := range w.users {
-		if u.Description != description {
+		if !strings.HasPrefix(u.Description, description) { // the agent's marker, alone or with " | person: ..."
 			continue
 		}
 		roles := map[string]time.Time{}
@@ -609,6 +621,18 @@ func (w *Warpgate) Sessions() map[string][2]string {
 }
 
 // UserExists reports whether a user with that name and description exists.
+// DescriptionOf returns a user's description, or "" when there is no such user.
+func (w *Warpgate) DescriptionOf(username string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, u := range w.users {
+		if u.Username == username {
+			return u.Description
+		}
+	}
+	return ""
+}
+
 func (w *Warpgate) UserExists(username, description string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()

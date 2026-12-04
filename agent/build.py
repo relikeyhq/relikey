@@ -43,6 +43,7 @@ def env(**extra):
 
 
 FLEET = HERE.parent / "fleet"   # the fleet service's own module (decision 0026)
+UPDATER = HERE / "updater"      # the updater's fetcher, its own module so go-tuf stays out of the agent's (decision 0029)
 
 
 def go(*args, check=True, cwd=None, **extra):
@@ -73,20 +74,24 @@ def check(*args):
     if args not in ((), ("--no-mutants",)) and not (len(args) == 2 and args[0] == "--changed"):
         sys.exit(__doc__)
     toolchain()
-    unformatted = subprocess.run(["gofmt", "-l", ".", str(FLEET)], cwd=HERE, capture_output=True, text=True).stdout.strip()
+    unformatted = subprocess.run(["gofmt", "-l", ".", str(FLEET)], cwd=HERE, capture_output=True,
+                                 text=True).stdout.strip()   # "." takes in the updater module (agent/updater)
     if unformatted:
         sys.exit("gofmt: " + unformatted)
     for goos, arch, extra in [("windows", "amd64", {}), *TARGETS]:
         go("vet", "./...", GOOS=goos, GOARCH=arch, **extra)
     for goos, arch, extra in [("windows", "amd64", {}), *CORE_TARGETS]:
         go("vet", "./...", cwd=FLEET, GOOS=goos, GOARCH=arch, **extra)
+    for goos, arch, extra in [("windows", "amd64", {}), *TARGETS]:
+        go("vet", "./...", cwd=UPDATER, GOOS=goos, GOARCH=arch, **extra)
     print("gofmt, vet: windows/amd64, linux/amd64, linux/arm64, linux/arm (v7)")
-    for where in (HERE, FLEET):
+    for where in (HERE, FLEET, UPDATER):
         rc, out = tool("staticcheck", "./...", cwd=where)
         if rc != 0:
             sys.exit(f"staticcheck ({where.name}):\n" + out)
     print("staticcheck: clean")
     go("test", "-count=1", "-shuffle=on", "./...")
+    go("test", "-count=1", "-shuffle=on", "./...", cwd=UPDATER)
     # the anchor ceremony in a real browser, where Python Playwright is installed (fleet/internal/page/browser_test.go)
     browser = importlib.util.find_spec("playwright") is not None
     # the edge installer's enrolment against the fleet, where Python is 3.13 or later (the CA pin reads the chain the
@@ -116,9 +121,10 @@ def race():
 
 
 def vuln():
-    """govulncheck on each module a released binary is built from (the agent and the fleet service)."""
+    """govulncheck on each module a released binary is built from (the agent and the fleet service), and on the
+    updater's fetcher, which is not released yet."""
     toolchain()
-    for module in sorted({b[4] for b in binaries()}):
+    for module in sorted({b[4] for b in binaries()}) + ["agent/updater"]:
         rc, out = tool("govulncheck", "./...", cwd=HERE.parent / module)
         print(f"{module}: " + (out.splitlines()[-1] if out else ""))
         if rc != 0:

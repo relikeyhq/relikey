@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"runtime"
@@ -61,6 +62,9 @@ type Record struct {
 	StartBoot int64  `json:"start_boot_ns,omitempty"`
 	// Ended is set when the desk sent a valid ended notice: nothing is live again.
 	Ended bool `json:"ended,omitempty"`
+	// Owned are the bastion accounts the agent manages, by the bastion's id: an account stays the agent's when its
+	// description is changed behind the agent's back (security review 2026-12). Updated when the set changes.
+	Owned map[string]bool `json:"owned_accounts,omitempty"`
 }
 
 // Assignment is what a lease got on the bastion: a role on an account.
@@ -73,7 +77,14 @@ type slot struct {
 	Gen    int64          `json:"gen"`
 	SHA256 string         `json:"sha256"`
 	Body   jsontext.Value `json:"body"`
+	// Schema is the layout of Body; absent means 1. An agent refuses a slot of a newer schema than its own rather than
+	// read it without the fields it does not know and save it again without them (security review 2026-12, RT-6).
+	Schema int `json:"schema,omitempty"`
 }
+
+// Schema is the layout of the state this agent reads and writes. A release that changes it declares rollback none in
+// its manifest (decision 0029 point 7): the release before it could not read the state it leaves.
+const Schema = 1
 
 var (
 	slots      = [2]string{"state-a.json", "state-b.json"}
@@ -140,6 +151,26 @@ func Open(dir string, lab bool) (*Store, error) {
 	return s, nil
 }
 
+// Peek reads the newest valid record without taking the directory's lock, for a command that runs beside the agent
+// (promote reads the newest signed time). It never writes; each slot is written whole and renamed into place, so a
+// read sees an old slot or a new one, never half of one. A fresh install reads as the zero record.
+func Peek(dir string) (Record, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Record{}, fmt.Errorf("state directory %s: %w", dir, err)
+	}
+	defer root.Close()
+	s := &Store{root: root, cur: -1}
+	present, valid, newer := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, nil)
+	if newer != 0 {
+		return Record{}, fmt.Errorf("the edge state was written by a newer agent (state schema %d, this one reads %d)", newer, Schema)
+	}
+	if present && !valid {
+		return Record{}, errors.New("the edge state is unreadable in both slots")
+	}
+	return s.rec, nil
+}
+
 // Close releases the lock and the directory.
 func (s *Store) Close() error {
 	s.unlock()
@@ -154,21 +185,32 @@ func (s *Store) Get() Record {
 }
 
 func (s *Store) load() error {
-	if present, valid := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, &s.body); present && !valid {
+	present, valid, newer := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, &s.body)
+	if newer == 0 {
+		var chainPresent, chainValid bool
+		chainPresent, chainValid, newer = loadPair(s, chainSlots, maxChainSlot, &s.chainGen, &s.chainCur, &s.chain, nil)
+		if newer == 0 && chainPresent && !chainValid {
+			return errors.New("the event chain head is unreadable in both slots: refusing to start, since the event " +
+				"sequence would start again and reuse numbers (restore the state directory from a backup; or remove " +
+				"chain-a.json and chain-b.json to start a new chain, which a verifier then sees as a break)")
+		}
+	}
+	if newer != 0 {
+		return fmt.Errorf("the edge state was written by a newer agent (state schema %d, this agent reads %d): "+
+			"refusing to start, since reading it would drop what this agent does not know; run the newer release "+
+			"again (relikey-update resume), or restore the state directory from the backup made before it", newer, Schema)
+	}
+	if present && !valid {
 		return errors.New("the edge state is unreadable in both slots: refusing to start without floors " +
 			"(restore the state directory from a backup, or re-enrol the edge)")
-	}
-	if present, valid := loadPair(s, chainSlots, maxChainSlot, &s.chainGen, &s.chainCur, &s.chain, nil); present && !valid {
-		return errors.New("the event chain head is unreadable in both slots: refusing to start, since the event " +
-			"sequence would start again and reuse numbers (restore the state directory from a backup; or remove " +
-			"chain-a.json and chain-b.json to start a new chain, which a verifier then sees as a break)")
 	}
 	return nil
 }
 
 // loadPair reads the newest valid slot of a pair into v, with its generation and index, and its body as stored into
-// raw when raw is not nil; it says whether either slot exists and whether either is valid.
-func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int, v *T, raw *[]byte) (present, valid bool) {
+// raw when raw is not nil; it says whether either slot exists, whether either is valid, and the schema of a slot newer
+// than this agent's (0 when none: such a slot is never read).
+func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int, v *T, raw *[]byte) (present, valid bool, newer int) {
 	for i, name := range pair {
 		b, err := s.read(name, limit)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -186,6 +228,10 @@ func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int
 		if hex.EncodeToString(sum[:]) != sl.SHA256 {
 			continue
 		}
+		if sl.Schema > Schema {
+			newer = max(newer, sl.Schema)
+			continue
+		}
 		var r T
 		if json.Unmarshal(sl.Body, &r) != nil {
 			continue
@@ -198,7 +244,7 @@ func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int
 			}
 		}
 	}
-	return present, valid
+	return present, valid, newer
 }
 
 func (s *Store) read(name string, limit int64) ([]byte, error) {
@@ -218,10 +264,44 @@ func (s *Store) read(name string, limit int64) ([]byte, error) {
 var ErrFloorDown = errors.New("a floor would go down")
 
 // Save writes r as the next generation, unless r equals the stored record. It refuses to
-// lower any floor.
+// lower any floor. The agent's accounts (Owned) are the store's own: Save keeps the stored set whatever r holds, so a
+// part of a tick that saves a record it read earlier never drops an account recorded since; SetOwned and AddOwned
+// change them.
 func (s *Store) Save(r Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r.Owned = s.rec.Owned
+	return s.save(r)
+}
+
+// SetOwned replaces the agent's accounts (the ids a read of the bastion found to be the agent's).
+func (s *Store) SetOwned(ids map[string]bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rec
+	r.Owned = maps.Clone(ids)
+	if len(r.Owned) == 0 {
+		r.Owned = nil
+	}
+	return s.save(r)
+}
+
+// AddOwned records accounts the agent has just created, before anything else can change them on the bastion.
+func (s *Store) AddOwned(ids ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rec
+	r.Owned = maps.Clone(r.Owned)
+	if r.Owned == nil {
+		r.Owned = map[string]bool{}
+	}
+	for _, id := range ids {
+		r.Owned[id] = true
+	}
+	return s.save(r)
+}
+
+func (s *Store) save(r Record) error {
 	old := s.rec.Floors
 	if r.Floors.Serial < old.Serial || r.Floors.CeilingSerial < old.CeilingSerial ||
 		(old.Newest != "" && r.Floors.Newest < old.Newest) { // fixed-width UTC times sort as strings
@@ -236,7 +316,7 @@ func (s *Store) Save(r Record) error {
 		return nil // unchanged: a rewrite would only wear the flash (AG-14)
 	}
 	sum := sha256.Sum256(body)
-	out, err := json.Marshal(slot{Gen: s.gen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body})
+	out, err := json.Marshal(slot{Gen: s.gen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body, Schema: Schema})
 	if err != nil {
 		return err
 	}
@@ -310,7 +390,7 @@ func (s *Store) SaveChain(h events.Head) error {
 		return err
 	}
 	sum := sha256.Sum256(body)
-	out, err := json.Marshal(slot{Gen: s.chainGen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body})
+	out, err := json.Marshal(slot{Gen: s.chainGen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body, Schema: Schema})
 	if err != nil {
 		return err
 	}

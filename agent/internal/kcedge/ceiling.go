@@ -7,7 +7,7 @@ import (
 	"slices"
 )
 
-// CeilingDecision is keyclerk/policy/ceiling.rego (KeyClerk v0.21.2) in Go, rule for
+// CeilingDecision is keyclerk/policy/ceiling.rego (KeyClerk v0.30.0) in Go, rule for
 // rule, until the signed policy module runs in process (wazero, decision 0007). It is
 // tested against KeyClerk's ceiling policy vectors (tests/conformance/edge.json).
 // Refusals come back sorted, as the policy's set is.
@@ -27,9 +27,27 @@ func CeilingDecision(ceiling Object, e CeilingEntry) (allow bool, refusals []str
 	maxOffline, _ := asInt(ceiling["max_offline_hours"])
 	profile, _ := ceiling["profile"].(string)
 
+	// The unlock rules (edge protocol 1.7): an optional member, {persons, roles, targets, max_minutes, basic}.
+	unlockRules, hasUnlock := ceiling["unlock"].(Object)
+	unlockStrs := func(k string) []string {
+		var out []string
+		l, _ := unlockRules[k].([]Value)
+		for _, v := range l {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	unlockPerson := hasUnlock && (slices.Contains(unlockStrs("persons"), e.Person) ||
+		slices.ContainsFunc(e.Roles, func(r string) bool { return slices.Contains(unlockStrs("roles"), r) }))
+
 	inside := slices.Contains(persons, e.Person)
 	if !inside && e.Kind == "lease" && e.Class == "low" {
 		inside = slices.ContainsFunc(e.Roles, func(r string) bool { return slices.Contains(roles, r) })
+	}
+	if !inside && e.Kind == "unlock" {
+		inside = unlockPerson
 	}
 	add := func(s string) {
 		if !slices.Contains(refusals, s) {
@@ -55,6 +73,33 @@ func CeilingDecision(ceiling Object, e CeilingEntry) (allow bool, refusals []str
 	}
 	if e.Kind == "visit" && (profile != "assured" || e.AttestedProfile != "assured") {
 		add("visit leases need an assured edge, by its ceiling and its attestation")
+	}
+	// A phoned unlock (ReliKey decision 0030) is its own kind, bounded by the ceiling's unlock rules (edge protocol 1.7,
+	// KeyClerk 0.30.0). A ceiling without them denies every unlock.
+	if e.Kind == "unlock" {
+		if len(e.Targets) == 0 {
+			add("a phoned unlock names at least one target")
+		}
+		if !hasUnlock {
+			add("the edge's ceiling allows no phoned unlock")
+		} else {
+			if !unlockPerson {
+				add("the person is outside the ceiling's phoned-unlock rules")
+			}
+			for _, t := range e.Targets {
+				if !slices.Contains(unlockStrs("targets"), t) {
+					add("a target outside the ceiling's phoned-unlock rules")
+				}
+			}
+			maxMinutes, okMax := asInt(unlockRules["max_minutes"])
+			if e.Minutes == nil || !okMax || *e.Minutes < 1 || *e.Minutes > maxMinutes {
+				add("longer than the ceiling's longest phoned unlock")
+			}
+			basic, _ := unlockRules["basic"].(bool)
+			if !(profile == "assured" && e.AttestedProfile == "assured") && !basic {
+				add("a phoned unlock on a basic edge needs the ceiling's consent")
+			}
+		}
 	}
 	slices.Sort(refusals)
 	if refusals == nil {

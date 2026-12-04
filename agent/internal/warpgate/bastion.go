@@ -39,6 +39,9 @@ func (b Bastion) Accounts(ctx context.Context) ([]bastion.Account, error) {
 	return out, nf(err)
 }
 
+// DescribesAccounts: Warpgate keeps a description on each user (bastion.Describer).
+func (b Bastion) DescribesAccounts() bool { return true }
+
 func (b Bastion) CreateAccount(ctx context.Context, name, description string) (bastion.Account, error) {
 	u, err := b.C.CreateUser(ctx, name, description)
 	return bastion.Account{ID: u.ID, Name: u.Username, Description: u.Description}, nf(err)

@@ -212,6 +212,8 @@ func TestIdleTicksWriteNoState(t *testing.T) {
 		st := r.status()
 		return st.AppliedSerial > 0 && st.AppliedSerial == r.kc.Serial()
 	})
+	// the lease's new account is recorded as the agent's once (a change, not an idle tick)
+	r.eventually("the lease's account is recorded as the agent's", func() bool { return len(r.store.Get().Owned) == 1 })
 	gen, ticks := r.generation(), r.status().Ticks
 	pulls, _ := r.kc.Counts()
 	r.eventually("20 idle ticks and 3 idle pulls", func() bool {
@@ -834,6 +836,27 @@ func TestTheAgentRestoresTheBastionHardening(t *testing.T) {
 	r.eventually("self-service turned off again", func() bool { return !r.wg.GetParameters().AllowOwnCredentialManagement })
 }
 
+// A cold spare in shadow mode hardens its own bastion and still applies no lease (decision loop D1, 2026-11-30); a
+// node in shadow mode that is not a spare (a trial beside an operator's bastion) changes nothing, as above.
+func TestASpareInShadowModeHardensItsBastionAndGrantsNothing(t *testing.T) {
+	r := newRigOff(t, Shadow, func(a *Agent) { a.HardenInShadow = true })
+	r.start()
+	t.Cleanup(r.halt)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("the stock parameters reset", func() bool {
+		p := r.wg.GetParameters()
+		return !p.AllowOwnCredentialManagement && !p.SSHClientAuthPassword && p.MaxAPITokenDurationSeconds != nil &&
+			*p.MaxAPITokenDurationSeconds == bastion.APITokenMax
+	})
+	r.eventually("a few ticks with the lease live", func() bool { return r.status().Ticks >= 3 })
+	if _, ok := r.roles("ann")["plc-operator"]; ok {
+		t.Fatal("a spare in shadow mode applied a lease")
+	}
+	if r.status().Executed != 0 {
+		t.Fatalf("a spare in shadow mode executed %d plan actions", r.status().Executed)
+	}
+}
+
 // A password, one-time-password seed or certificate on a managed account is out of policy whatever its history (made
 // before the agent ran, by an administrator, by the person while self-service was on): the next tick in enforce mode
 // removes it and says so; shadow mode only reports it; the lease's SSO credential and an unmanaged account stay.
@@ -945,4 +968,42 @@ func TestAProtocol13LeaseGetsItsSSOCredentialFromAFetchedAddress(t *testing.T) {
 	if strings.Contains(logs.String(), "ann@example.test") {
 		t.Error("the address reached a log line")
 	}
+}
+
+// The account is the agent's from the moment it is made: a description changed before the next read does not keep
+// it past its lease (lab run 2026-12-01, security review 2026-12).
+func TestADescriptionChangedAtOnceDoesNotKeepTheAccount(t *testing.T) {
+	r := newRig(t, Enforce)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("ann's account is made", func() bool { return r.wg.DescriptionOf("ann") != "" })
+	r.wg.SetDescription("ann", "operator's own")
+	r.kc.SetLeases(nil, nil)
+	r.eventually("ann's account goes with the lease", func() bool { return r.wg.DescriptionOf("ann") == "" })
+}
+
+// Pulls that keep failing are drift, and the fleet sees the code: the held leases stay in force (security review 2026-12).
+func TestPullsThatKeepFailingAreDriftAndReachTheFleetAsACode(t *testing.T) {
+	r := newRigOff(t, Enforce, func(a *Agent) { a.PullStall = time.Second })
+	r.start()
+	t.Cleanup(r.halt)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("ann gets the role", func() bool { return r.roles("ann") != nil })
+	r.kc.SetFaults(true, false)
+	stalled := func() bool {
+		for _, d := range r.status().Drift {
+			if strings.Contains(d, "no bundle has arrived") {
+				return true
+			}
+		}
+		return false
+	}
+	r.eventually("the stall is drift", stalled)
+	if r.roles("ann") == nil {
+		t.Fatal("a stall ended a held lease: the edge works offline by design")
+	}
+	if c := fleetproto.DriftCodes(r.status().Drift); !slices.Contains(c, "bundle_pulls_failing") {
+		t.Fatalf("fleet codes %v", c)
+	}
+	r.kc.SetFaults(false, false)
+	r.eventually("a bundle again clears it", func() bool { return !stalled() })
 }

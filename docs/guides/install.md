@@ -83,10 +83,12 @@ as a dry run and asks before starting the reconciler (`--yes` skips the question
    The answer is JSON with a `key` equal to the printed bundle key. If the installer printed `not read yet`, run this
    once the desk is up.
 
-**Then, the first people.** The root holder, the security officer and the edge officer sign in at the desk
-(`https://desk.example`) with the temporary passwords in `deploy/secrets/people.json`, set their own and register a
-passkey; the edge officer needs this too, as only they can set the edge's ceiling at the desk (step 4). Then
-`deploy/secrets/people.json` is deleted. Make a permanent broker admin with a passkey and remove the bootstrap admin
+**Then, the first people.** The root holder, the security officer and the edge officer are handed over one at a
+time: with one of them alone at the screen, `python deploy/core/install.py first-password --person <username>` shows
+their temporary password once. They sign in at the desk (`https://desk.example`) with it at once, set their own and
+register a passkey; the edge officer needs this too, as only they can set the edge's ceiling at the desk (step 4).
+`realm.py first-people` then lists each one's passkey with the time it was registered, for them to confirm, and exits 1
+until each holds exactly one (the core's README, After install). Then `deploy/secrets/people.json` is deleted. Make a permanent broker admin with a passkey and remove the bootstrap admin
 soon: the steps are in [the core's README](../../deploy/core/README.md#after-install). On rootful docker, `fix_owners` runs for you; on
 rootless podman the installer prints a note about file owners.
 

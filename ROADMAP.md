@@ -40,7 +40,7 @@ Released as 0.2.1 (the v0.2.0 tag was never released: its release build stopped 
   [#22](https://github.com/relikeyhq/relikey/issues/22), [#52](https://github.com/relikeyhq/relikey/issues/52),
   [#58](https://github.com/relikeyhq/relikey/issues/58)).
 
-## Next: [0.3.0](https://github.com/relikeyhq/relikey/milestone/2), due 2026-11-19
+## Done in [0.3.0](https://github.com/relikeyhq/relikey/milestone/2)
 Edge protocol 1.4 end to end, the core on KeyClerk 0.28.0, and the lab and desk work that needs no new hardware.
 Done:
 - Keyless signatures and SLSA Build L3 ([#28](https://github.com/relikeyhq/relikey/issues/28), released in 0.2.1)
@@ -57,37 +57,48 @@ Done:
 - The demo as a signed image that runs offline, beside the Codespaces route ([#41](https://github.com/relikeyhq/relikey/issues/41))
 - Operator guides: install, run, troubleshoot, overview ([#43](https://github.com/relikeyhq/relikey/issues/43): written; done once walked on a fresh install)
 
-Open: the release candidate `v0.3.0-rc.1`, then one walk of a fresh installation on it, following the operator guides:
-enrolment by code and the officer anchor with real passkeys ([#23](https://github.com/relikeyhq/relikey/issues/23), [#43](https://github.com/relikeyhq/relikey/issues/43)); fixes from the walk, then `v0.3.0`.
+Released 2026-11-07 after six walks of a fresh installation (rc.1 to rc.6), the last three as people.
 
-## Then: [0.4.0](https://github.com/relikeyhq/relikey/milestone/4), due 2026-12-17
-Edge protocol 1.5, a second edge node, and what a first pilot asks for first: how updates reach an edge safely, and
-a named person behind a legacy system's shared account. In review:
-- Edge protocol 1.5 in the agent: the trusted time ratchets, so a frozen boot clock and a wall clock set back cannot
-  stretch a lease ([#125](https://github.com/relikeyhq/relikey/issues/125), [#142](https://github.com/relikeyhq/relikey/pull/142))
-- A second edge node (decision 0028): a warm spare that shows people the same host key and certificate, taken over by
-  hand with the site key's promotion statement ([#127](https://github.com/relikeyhq/relikey/issues/127); site keys merged, `promote` in [#143](https://github.com/relikeyhq/relikey/pull/143)). Automatic failover
-  with two whole edges is designed and kept ready behind a trigger.
+## Done in [0.4.0](https://github.com/relikeyhq/relikey/milestone/4)
+The core on Keycloak 26.8.2 and KeyClerk 0.29.1, edge protocols 1.5 and 1.6, a second edge node, and the edge's half of
+phoned unlock:
+- The broker on Keycloak 26.8.2 (build 3): the admin API's audience scope on KeyClerk's clients, no offline tokens,
+  `realm.py upgrade` for an installed core ([#201](https://github.com/relikeyhq/relikey/pull/201))
+- The core on KeyClerk 0.29.0, then 0.29.1: the identity-map pin, the bundle and unlock keys in the signer
+  ([#140](https://github.com/relikeyhq/relikey/pull/140))
+- Edge protocol 1.5 in the agent: the trusted time ratchets ([#125](https://github.com/relikeyhq/relikey/issues/125), [#142](https://github.com/relikeyhq/relikey/pull/142))
+- A second edge node (decision 0028): a spare taken over by hand with the site key ([#127](https://github.com/relikeyhq/relikey/issues/127),
+  [#143](https://github.com/relikeyhq/relikey/pull/143)); promotion statements that expire, edge protocol 1.6 ([#148](https://github.com/relikeyhq/relikey/pull/148))
+- Phoned unlock at the edge (decision 0030, contract C-08, [#27](https://github.com/relikeyhq/relikey/issues/27)): the challenge with a security
+  key's presence proof, one code, the rate limit and lock-out, the receipt, a short grant on its own account; unlock
+  keys at enrolment. Every unlock is refused until the officer's ceiling has unlock rules (KeyClerk 0.30.0, edge
+  protocol 1.7)
 
-Open:
-1. The spare's takeover walked in the lab, with the fleet admitting the spare ([#127](https://github.com/relikeyhq/relikey/issues/127))
-2. Signed agent updates, verified on the edge (contract C-11, [#27](https://github.com/relikeyhq/relikey/issues/27))
-3. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#27](https://github.com/relikeyhq/relikey/issues/27))
+The spare's side is built and tested; its takeover is walked in 0.5.0, once KeyClerk 0.30.0's desk can enrol a second
+node and the site key.
 
-An item that is not done by about 2026-12-10 moves to 0.5.0; the date does not move.
+Released 2026-11-30 on KeyClerk 0.29.1 ([#221](https://github.com/relikeyhq/relikey/pull/221)), after a walk of a fresh
+installation on rc.1.
 
-## Then: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
-Edge protocol 1.6 with KeyClerk 0.29.0, the evidence log, and working offline and on small hardware:
-1. The core on KeyClerk 0.29.0: the identity-map pin, the bundle and unlock keys in the signer ([#140](https://github.com/relikeyhq/relikey/pull/140)); a promotion
-   statement that expires (edge protocol 1.6, [#148](https://github.com/relikeyhq/relikey/pull/148))
-2. Staged update rollout across a fleet ([#33](https://github.com/relikeyhq/relikey/issues/33))
-3. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
-4. Phoned unlock end to end and the break-glass credential (contracts C-08, C-09, [#27](https://github.com/relikeyhq/relikey/issues/27))
-5. Carried visit leases ([#128](https://github.com/relikeyhq/relikey/issues/128))
-6. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
-7. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it ([#62](https://github.com/relikeyhq/relikey/issues/62)), and the
-   reference hardware for an assured edge chosen
-8. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
+## Next: [0.5.0](https://github.com/relikeyhq/relikey/milestone/5)
+Break-glass first, then what a first pilot asks for: safe updates, a named person behind a shared legacy account, the
+evidence log, and working offline and on small hardware.
+1. The break-glass credential, for when no unlock approver can be reached (contract C-09, [#207](https://github.com/relikeyhq/relikey/issues/207)),
+   first after 0.4.0
+2. The spare's takeover walked on a ReliKey core, once KeyClerk 0.30.0 enrols a second node and the site key
+   ([#127](https://github.com/relikeyhq/relikey/issues/127))
+3. Phoned unlock switched on with KeyClerk 0.30.0's ceiling rules (edge protocol 1.7), and its self-service entry
+   ([#214](https://github.com/relikeyhq/relikey/issues/214))
+4. Signed agent updates, verified on the edge (decision 0029, contract C-11, [#208](https://github.com/relikeyhq/relikey/issues/208), [#151](https://github.com/relikeyhq/relikey/pull/151));
+   staged rollout across a fleet ([#33](https://github.com/relikeyhq/relikey/issues/33))
+5. A fresh LDAP credential per lease for a legacy system's shared account (contract C-03, [#205](https://github.com/relikeyhq/relikey/issues/205))
+6. The core's service clients on signed keys, no shared secrets ([#216](https://github.com/relikeyhq/relikey/issues/216))
+7. Evidence log: core witness, anchoring, contracts C-12 and C-13 ([#25](https://github.com/relikeyhq/relikey/issues/25))
+8. Carried visit leases (contract C-07, [#128](https://github.com/relikeyhq/relikey/issues/128), [#206](https://github.com/relikeyhq/relikey/issues/206))
+9. IPv6: state the support and walk it, dual-stack and IPv6-only ([#139](https://github.com/relikeyhq/relikey/issues/139))
+10. The agent on real armv7 and arm64 hardware ([#24](https://github.com/relikeyhq/relikey/issues/24)), the edge proxy's footprint measured on it
+   ([#62](https://github.com/relikeyhq/relikey/issues/62)), reference hardware for an assured edge chosen
+11. IEC 62443-4-1 self-assessment ([#31](https://github.com/relikeyhq/relikey/issues/31))
 
 ## Then: [0.6.0](https://github.com/relikeyhq/relikey/milestone/6)
 What opens the remaining scenarios: offline visits on an attested edge, a second person at the start of a session, and

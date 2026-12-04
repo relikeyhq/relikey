@@ -24,7 +24,7 @@ Nothing in the core opens a connection to an edge (decision 0005).
 
 ## Install
 
-    git clone https://github.com/keyclerk/keyclerk ../keyclerk   # install.py builds v0.29.0 from it with KeyClerk's Containerfile
+    git clone https://github.com/keyclerk/keyclerk ../keyclerk   # install.py builds v0.31.2 from it with KeyClerk's Containerfile
     python deploy/core/install.py --broker-host id.example --desk-host desk.example --edge-host edge.example \
         --root "First Last <root@example>" --officer "First Last <officer@example>" --keyclerk-src ../keyclerk \
         [--cert front.crt --key front.key] [--engine podman|docker]
@@ -36,7 +36,8 @@ install.py:
    the first people and the desk's first records (a root holder appointed by an officer, nothing granted);
 2. without `--cert`/`--key`, makes a local CA (`front-ca.crt`) and a leaf for the three names and `localhost`
    (`front.crt` holds the leaf followed by the CA, so the front presents the CA that enrolment codes pin);
-3. builds `localhost/keyclerk:0.29.0` from the tag, starts the front, the database and the broker, and sets up the
+3. builds `localhost/keyclerk:0.31.2` from the tag, its policies compiled first with KeyClerk's own tools (a pinned
+   OPA from github.com, checked by sha256; each policy checked against its record; an amd64 host), starts the front, the database and the broker, and sets up the
    realm with `realm.py`. That sets SCIM on, e-mail editable by admins only, an admin-only `anchor` attribute behind
    SCIM `externalId`, the writer (group membership only, fine-grained permissions) and the reader, the desk's public
    PKCE client with the anchor in its tokens and back-channel logout, a client policy for every client (PKCE, no
@@ -51,17 +52,38 @@ Then compose runs the core as usual:
     podman compose --env-file deploy/secrets/core.env -f deploy/core/compose.yaml ps
 
 ## After install
-- The root holder and the officer sign in at the desk with the temporary passwords in `deploy/secrets/people.json`,
-  set their own, and register a passkey. Then delete that file.
+- Hand over the first people one at a time. With one person alone at the screen, show their temporary password once:
+  `python deploy/core/install.py first-password --person <username>` (it is then erased from
+  `deploy/secrets/people.json`, and a second request is refused). They sign in at the desk with it at once, set their
+  own password and register a passkey. If it no longer works when they first use it, someone else used it: do not
+  hand over. Set them a new temporary password in the broker's admin console with them present, and check as below.
+- Before removing the bootstrap admin, check the hand-over: `compose run --rm --no-deps -T setup first-people
+  /run/secrets/people.json`. It lists each first person's passkeys with the time each was registered; each person
+  confirms the time is when they registered theirs. It exits 1 while a person has no passkey or more than one, still
+  has a step to do, or was never shown their password with `first-password`. Then delete that file. Whoever installs
+  holds every first password and the bootstrap admin until then: the hand-over makes a takeover visible to the first
+  people; it cannot stop an installer who acts in bad faith before it.
 - Make a permanent admin for the broker in the master realm, with a passkey, and remove the bootstrap admin
-  (`bootstrap-admin`). Then empty `deploy/secrets/broker-admin.env`: Keycloak reads it only to create an admin when
-  the master realm has none. Do it soon: the bootstrap admin is a password-only admin over every realm, and its token
+  (`bootstrap-admin`). Then empty `deploy/secrets/broker-admin.env` and recreate the broker
+  (`compose up -d --force-recreate --no-deps broker`): Keycloak reads it only to create an admin when the master realm
+  has none, but a running container keeps the password in its environment until it is recreated. Do it soon: the bootstrap admin is a password-only admin over every realm, and its token
   endpoint answers anything on the pod's loopback.
 - After that, adding an edge (`add_edge.py`), a vendor (`realm.py vendor`) or the fleet page (`fleet_page.py --host`)
   acts as the realm's own setup client `relikey-setup` (clients and identity providers in this realm only; secret in
-  `deploy/secrets/relikey-setup.secret`). Changing people or login flows (`fleet_page.py --grant`, `realm.py
-  vendor-link`, `realm.py passkey`) is done by your permanent admin in the broker's admin console, through the SSH
-  tunnel. A core installed before the setup client existed: run `realm.py setup-client` once, while the bootstrap
+  `deploy/secrets/relikey-setup.secret`). It is off between uses: while the bootstrap admin exists each of these
+  steps turns it on and off again by itself; after that, your permanent admin turns it on in the admin console
+  (Clients, relikey-setup, Enabled) before the step, and the step turns it off when it ends. `realm.py upgrade`
+  restores any sign-in setting it could have weakened and names what it repaired. Between upgrades the broker
+  watch (the `watch` service) reads those same settings every 5 minutes as a read-only client, logs each difference
+  once (`drift:` in `compose logs watch`, and `drift cleared:` when it goes), and is unhealthy while it finds any,
+  while the setup client stays on between uses, or while it cannot read the broker. It changes nothing: run
+  `realm.py upgrade` to repair. Its client can read client settings, secrets included, so
+  `deploy/secrets/relikey-watch.secret` is kept like the reader's. A core installed before it: run `install.py`
+  again (it adds the secret) and then `realm.py upgrade` (it adds the client). Changing people or login flows (`fleet_page.py --grant`, `realm.py
+  vendor-link`, `realm.py passkey`, `realm.py passkey-reset`) is done by your permanent admin in the broker's admin
+  console, through the SSH tunnel. A lost passkey: in the console, remove the person's passkey credentials, add the
+  required action "Webauthn Register Passwordless" and sign them out; that is what `passkey-reset` does. Removing the
+  passkey alone leaves them a password-only desk session that never asks for a new one. A core installed before the setup client existed: run `realm.py setup-client` once, while the bootstrap
   admin is still there.
 - Enrolment by code (docs/fleet.md): with `--fleet-host` the installer also writes fleet.json's `admin` section once
   (kept on later runs, so the fleet keeps its id) and the page's `enrol_url` (the edge-facing name) and `pin_ca_file`
@@ -105,8 +127,9 @@ vendor registers a confidential client for the broker with the return URL
     python realm.py vendor-link vera.acme acme <Vera's subject at Acme's provider>
 
 Only a linked identity gets in (an unlinked one is denied, never matched by e-mail or created), nothing is imported
-from the vendor's provider, and the person's ReliKey passkey is still asked for after it (registered on the first
-sign-in). What the person reaches is still their lease or visit lease. the lab harness (kept with the maintainer) checks all of this
+from the vendor's provider, and the person's ReliKey passkey is still asked for after it. The person registers that
+passkey at the desk first (one sign-in there with the first password they were given); `vendor-link` refuses a person
+without one. What the person reaches is still their lease or visit lease. the lab harness (kept with the maintainer) checks all of this
 against a local Keycloak.
 
 ## On podman
