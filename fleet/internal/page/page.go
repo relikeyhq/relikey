@@ -446,6 +446,7 @@ func ReadSecret(read func(string) ([]byte, error), path string) (string, error) 
 // edgeRow is one edge as the page shows it.
 type edgeRow struct {
 	Edge, State, Lamp, Release, Age string
+	Standing                        string // "", unanchored or refused (decision 0032 point 8)
 	Behind, Serial, Leases          int
 	Drift                           []string
 	Reported                        bool
@@ -471,6 +472,9 @@ func board(rows []map[string]any, now time.Time) fleetView {
 	num := func(m map[string]any, k string) int { f, _ := m[k].(float64); return int(f) }
 	for _, r := range rows {
 		e := edgeRow{Edge: fmt.Sprint(r["edge"]), State: fmt.Sprint(r["state"])}
+		if st, ok := r["standing"].(string); ok {
+			e.Standing = st
+		}
 		if last, ok := r["last"].(map[string]any); ok {
 			e.Reported, e.Release = true, fmt.Sprint(last["release"])
 			e.Serial, e.Leases = num(last, "applied_serial"), num(last, "live_leases")
@@ -606,7 +610,7 @@ var view = template.Must(template.New("fleet").Parse(`<!doctype html>
 <p class="sum">{{.Total}} edge{{if ne .Total 1}}s{{end}}: <b>{{.Reporting}} reporting</b>{{if .Silent}}, <b class="bad">{{.Silent}} silent</b>{{end}}{{if .Never}}, <b>{{.Never}} never reported</b>{{end}}{{if .WithDrift}}, <b class="warn">{{.WithDrift}} with drift</b>{{end}}.</p>
 <p class="basis">What each edge says about itself: {{.Basis}}.{{if .Newest}} Newest release in the fleet: {{.Newest}}.{{end}}</p>
 <table><thead><tr><th>Edge</th><th>Release</th><th class="n">Bundle</th><th class="n">Live leases</th><th>Drift</th><th>Last report</th></tr></thead><tbody>
-{{range .Rows}}<tr class="r-{{.Lamp}}"><td><span class="lamp"></span><span class="edge">{{.Edge}}</span><span class="st">{{if eq .Lamp "silent"}}silent: no report within the window{{else if eq .Lamp "never"}}never reported{{else if eq .Lamp "drift"}}reporting, with drift{{else}}reporting{{end}}</span></td>
+{{range .Rows}}<tr class="r-{{.Lamp}}"><td><span class="lamp"></span><span class="edge">{{.Edge}}</span><span class="st">{{if eq .Lamp "silent"}}silent: no report within the window{{else if eq .Lamp "never"}}never reported{{else if eq .Lamp "drift"}}reporting, with drift{{else}}reporting{{end}}</span>{{if eq .Standing "refused"}}<span class="behind">refused: listed in fleet.json, not activated by an officer</span>{{else if eq .Standing "unanchored"}}<span class="st">unanchored: listed in fleet.json</span>{{end}}</td>
 <td data-k="Release">{{if .Release}}{{.Release}}{{if .Behind}}<span class="behind">{{.Behind}} behind</span>{{end}}{{else}}<span class="none">-</span>{{end}}</td>
 <td class="n" data-k="Bundle">{{if .Reported}}{{.Serial}}{{else}}<span class="none">-</span>{{end}}</td>
 <td class="n" data-k="Live leases">{{if .Reported}}{{.Leases}}{{else}}<span class="none">-</span>{{end}}</td>

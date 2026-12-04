@@ -76,6 +76,17 @@ func promoteRig(t *testing.T, seed byte, siteKey string, stmt []byte) (cfg, stat
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// a node that verified a bundle a minute ago (promote refuses a stale one: security review 2026-12)
+	st, err := state.Open(stateDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := st.Get()
+	rec.WallAtVerify = wallNow().Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	if err := st.Save(rec); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
 	stmtFile = filepath.Join(dir, "promotion.json")
 	if err := os.WriteFile(stmtFile, stmt, 0o600); err != nil {
 		t.Fatal(err)
@@ -245,5 +256,94 @@ func TestOnlyASpareHardensInShadowMode(t *testing.T) {
 	c.Pins.SiteKey, c.Mode = v.SiteKey, agent.Enforce
 	if hardensInShadow(c) {
 		t.Fatal("the shadow flag is set in enforce mode")
+	}
+}
+
+// E-M1 (security review 2026-12): a hand-written activation does not let a spare enforce; only a statement that verifies
+// against the pinned site key for this node does.
+func TestAHandWrittenActivationDoesNotLetASpareEnforce(t *testing.T) {
+	v := siteSet(t)
+	cfg, stateDir, _ := promoteRig(t, 22, v.SiteKey, v.statement(t, "a promotion signed by the site key and the node it names"))
+	c, err := loadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Mode = agent.Enforce
+	for name, body := range map[string]string{
+		"an empty statement": `{"by":"break_glass","at":"2026-12-01T00:00:00Z","statement":{"x":1}}`,
+		"a witness":          `{"by":"witness","at":"2026-12-01T00:00:00Z"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(stateDir, agent.ActivationName), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := coldSpareMayEnforce(c); err == nil || !strings.Contains(err.Error(), "promote -statement") {
+			t.Fatalf("%s: a spare enforced on it: %v", name, err)
+		}
+	}
+}
+
+// E-M2 (security review 2026-12): promote refuses a node whose last verified bundle is old, unless told -stale-ok.
+func TestPromoteRefusesAStaleSpareUnlessToldStaleOK(t *testing.T) {
+	v := siteSet(t)
+	cfg, stateDir, stmt := promoteRig(t, 22, v.SiteKey, v.statement(t, "a promotion signed by the site key and the node it names"))
+	st, err := state.Open(stateDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := st.Get()
+	rec.WallAtVerify = wallNow().Add(-3 * time.Hour).UTC().Format(time.RFC3339Nano)
+	if err := st.Save(rec); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err == nil || !strings.Contains(err.Error(), "-stale-ok") {
+		t.Fatalf("a stale spare was promoted: %v", err)
+	}
+	if err := promote([]string{"-config", cfg, "-statement", stmt, "-stale-ok"}); err != nil {
+		t.Fatalf("-stale-ok: %v", err)
+	}
+}
+
+// security review 2026-12: guide step 5 removes activation.json when the node returns as the spare; the promotion
+// floor stays, so the same statement, still inside its day, does not promote it again.
+func TestAReturnedSpareIsNotPromotedAgainByTheSameStatement(t *testing.T) {
+	v := siteSet(t)
+	good := v.statement(t, "a promotion signed by the site key and the node it names")
+	cfg, stateDir, stmt := promoteRig(t, 22, v.SiteKey, good)
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	if err := os.Remove(filepath.Join(stateDir, agent.ActivationName)); err != nil { // guide step 5
+		t.Fatal(err)
+	}
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err == nil || !strings.Contains(err.Error(), "newer statement") {
+		t.Fatalf("a replayed statement promoted the returned spare: %v", err)
+	}
+}
+
+// security review 2026-12: a node in shadow mode grants no phoned unlock.
+func TestAShadowNodeGrantsNoPhonedUnlock(t *testing.T) {
+	if err := unlockEnforcing(&Config{Mode: agent.Shadow}); err == nil || !strings.Contains(err.Error(), "shadow mode") {
+		t.Fatalf("shadow: %v", err)
+	}
+	if err := unlockEnforcing(&Config{Mode: agent.Enforce}); err != nil {
+		t.Fatalf("enforce: %v", err)
+	}
+}
+
+// A node promoted before the promotion floor existed has activation.json and no floor file: the activation's own
+// statement still stops the same statement promoting it again.
+func TestANodePromotedBeforeTheFloorIsNotPromotedAgainByTheSameStatement(t *testing.T) {
+	v := siteSet(t)
+	good := v.statement(t, "a promotion signed by the site key and the node it names")
+	cfg, stateDir, stmt := promoteRig(t, 22, v.SiteKey, good)
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	if err := os.Remove(filepath.Join(stateDir, PromotionFloorName)); err != nil { // an install from before the floor
+		t.Fatal(err)
+	}
+	if err := promote([]string{"-config", cfg, "-statement", stmt}); err == nil || !strings.Contains(err.Error(), "newer statement") {
+		t.Fatalf("the same statement promoted a node without a floor again: %v", err)
 	}
 }

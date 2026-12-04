@@ -46,8 +46,10 @@ def main() -> int:
     compose = [o.engine, "compose", "--env-file", str(SECRETS / "core.env"), "-f", str(CORE / "compose.yaml")]
     if o.lab:
         compose += ["-f", str(CORE / "compose.lab.yaml")]
-    subprocess.run(compose + ["run", "--rm", "--no-deps", "-T", "setup", "edge", o.edge, o.warpgate_url],
-                   input=f.read_text(encoding="utf-8"), text=True, check=True)
+    r = subprocess.run(compose + ["run", "--rm", "--no-deps", "-T", "setup", "edge", o.edge, o.warpgate_url],
+                       input=f.read_text(encoding="utf-8"), text=True)
+    if r.returncode != 0:
+        sys.exit(f"edge {o.edge}: the broker step failed (its reason is above); the edge's client was not added")
     issuer = f"{env('BROKER_URL')}/realms/{env('REALM')}"
     print(f"edge {o.edge}: carry {f.relative_to(ROOT)} to the edge, then on the edge:\n"
           f"  python deploy/edge/install.py --edge {o.edge} ... --warpgate-url {o.warpgate_url} --sso-issuer {issuer}"

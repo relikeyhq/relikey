@@ -33,7 +33,8 @@ edge_decision_interface:
       native_iga: no
     - id: horizons
       need: "a horizon per lease class; past it the agent ends that class's leases - bounded offline validity
-        (decision 0007, fail closed)"
+        (decision 0007, fail closed); visit leases end at their own window and at the issue time plus the ceiling's
+        offline horizon, whichever is first (security review 2026-12)"
       native_iga: no
     - id: signature
       need: "a signature over the exact signed bytes, with the format tag inside them, verifiable offline against a
@@ -54,6 +55,7 @@ edge_decision_interface:
     - "the serial is above the stored floor"
     - "the issue time is not in the future beyond the skew, and not before the newest signed time seen"
     - "the edge's clock is not before the newest signed time seen"
+    - "after a reboot, the desk's signed time answer is not before the newest signed time seen (E-L1)"
     - "the ceiling is sealed by the pinned officer key and its serial is not below the stored ceiling serial"
     - "every decision is inside the sealed ceiling and its class horizon"
     - "governed_roles, when present, is well formed"

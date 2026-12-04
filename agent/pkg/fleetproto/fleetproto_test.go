@@ -79,3 +79,10 @@ func TestAReportWithSpoofingTextIsRefused(t *testing.T) {
 		t.Fatalf("the client sent a report its service refuses: %v", err)
 	}
 }
+
+// security review 2026-12: lab mode reaches the fleet as its own code.
+func TestLabModeIsAFleetCode(t *testing.T) {
+	if c := DriftCodes([]string{"lab mode is on (agent.json lab: true): guards waived"}); len(c) != 1 || c[0] != "lab_mode" {
+		t.Fatalf("codes %v", c)
+	}
+}

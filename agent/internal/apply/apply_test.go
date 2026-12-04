@@ -591,3 +591,38 @@ func observeAll(wg bastion.Admin) (*Observed, error) {
 	}
 	return o, nil
 }
+
+// An account the agent made stays the agent's when its description is changed on the bastion behind its back: the
+// lease's end still removes it, and the read says what was changed (security review 2026-12).
+func TestAnAccountWhoseMarkerWasChangedStaysTheAgents(t *testing.T) {
+	fw, wg := setup(t)
+	leases := []kcedge.Lease{lease("L-1", "ann", "plc-operator", t0.Add(time.Hour))}
+	reconcile(t, wg, leases)
+	o, err := observeAll(wg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned := o.OwnedIDs()
+	if len(owned) != 1 {
+		t.Fatalf("owned %v, want ann's id", owned)
+	}
+	fw.SetDescription("ann", Marker+"x")
+	if o, err = Observe(context.Background(), wg); err != nil || !o.Unmanaged["ann"] {
+		t.Fatalf("without the recorded ids the changed account reads as unmanaged (the finding): %v %v", o.Unmanaged, err)
+	}
+	o, err = ObserveOwned(context.Background(), wg, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Unmanaged["ann"] || o.Managed["ann"] == nil || !slices.Equal(o.Remarked, []string{"ann"}) || len(o.Notes) == 0 {
+		t.Fatalf("managed %v unmanaged %v remarked %v notes %v", o.Managed, o.Unmanaged, o.Remarked, o.Notes)
+	}
+	o.RoleTargets = map[string][]string{"plc-operator": {"target-plc"}, "hmi-viewer": {"target-hmi"}}
+	p := Compute(FromLeases(nil), o, provider)
+	if r := Execute(context.Background(), wg, provider, p, 5*time.Second); len(r.Failed) > 0 {
+		t.Fatalf("failed: %v", r.Failed)
+	}
+	if fw.DescriptionOf("ann") != "" {
+		t.Fatalf("ann outlived the lease with a changed description: %q", fw.DescriptionOf("ann"))
+	}
+}

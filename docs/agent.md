@@ -13,7 +13,8 @@ for linux amd64, arm64, armv7). How it is written and built: `docs/go-engineerin
   the edge without asking anyone; Warpgate is read, a plan is computed, and (in enforce mode) executed. A read that
   fails transiently (a transport error, a 5xx or a 429) is asked again within the tick, at most three reads with a
   short doubling wait that never runs past the tick or a shutdown; a rejected token or a cancelled read is not asked
-  again. If no read succeeds, nothing is changed that tick and `observe_errors` counts it (fail closed).
+  again. If no read succeeds, nothing is changed that tick, `observe_errors` counts it (fail closed) and the drift
+  says so, which the fleet page shows as `bastion_unreadable` until Warpgate answers again.
 - **Trusted time**: the wall clock, unless the boot clock (CLOCK_BOOTTIME, counts suspend) since the last verified
   bundle says more time has passed; then the later time wins and the skew is reported. A wall clock set back cannot
   keep a lease alive. After a reboot (boot id changed) nothing is live until a fresh bundle verifies. Deployment
@@ -110,6 +111,7 @@ relikey-agent unlock-code -unlock-key ... -key ... -desk-unlock-key B64 -edge E 
 relikey-agent pin -cert /etc/warpgate/tls.certificate.pem     # the Warpgate pin for agent.json
 relikey-agent targets -in targets.json                        # apply the edge's targets (deploy/edge/targets.py runs it)
 relikey-agent promote -statement promotion.json               # a spare made active by hand (decision 0028)
+relikey-agent promote -statement promotion.json -stale-ok     # the same when the spare's last bundle is over an hour old
 relikey-agent run -config /etc/relikey/agent.json
 relikey-agent plan -config /etc/relikey/agent.json            # one shadow reconcile, the plan as JSON
 relikey-agent status -file /var/lib/relikey/status.json       # exit 1 when unhealthy

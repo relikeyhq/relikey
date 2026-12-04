@@ -3,6 +3,8 @@
 package main
 
 import (
+	"flag"
+	"io"
 	"strings"
 	"testing"
 )
@@ -22,5 +24,15 @@ func TestSelfServiceUnlockIsOffUntilTheSiteTurnsItOn(t *testing.T) {
 	}
 	if err := entryAllowed(c, "web"); err == nil {
 		t.Fatal("an unknown entry was taken")
+	}
+}
+
+// E-M5: -entry given twice is refused, so appended arguments cannot pick the admin entry.
+func TestTheUnlockEntryIsGivenOnce(t *testing.T) {
+	fs, _, entry := unlockFlags("unlock-challenge")
+	fs.Init("unlock-challenge", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse([]string{"-entry", "self", "-entry", "admin"}); err == nil || *entry != "self" {
+		t.Fatalf("a second -entry was taken: %v, entry %s", err, *entry)
 	}
 }

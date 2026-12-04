@@ -692,8 +692,15 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 				continue
 			}
 		}
-		if leaseLive(from, until, now, nowStart) && !slices.Contains(*b.Revoked, x.LeaseID) {
+		// The offline horizon bounds a visit as it bounds a lease (security review 2026-12): a visit starting past
+		// issued + max_offline_hours is not live from this bundle, and one running past it ends there. Without it a
+		// far-future window in an old bundle went live after every lease of that bundle had passed its horizon.
+		if leaseLive(from, until, now, nowStart) && age <= time.Duration(offlineCap)*time.Hour &&
+			!slices.Contains(*b.Revoked, x.LeaseID) {
 			x.Ends = until
+			if h := o.issued.Add(time.Duration(offlineCap) * time.Hour); h.Before(until) {
+				x.Ends = h
+			}
 			out.VisitLeases = append(out.VisitLeases, x)
 		}
 	}

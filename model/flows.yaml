@@ -63,8 +63,9 @@ flows:
     to: broker
     protocol: http
     port: 8080
-    purpose: Admin and SCIM API (reconciler), OIDC for desk sign-in and approval proofs (core internal; KeyClerk takes
-      plain http to loopback only).
+    purpose: Admin and SCIM API (reconciler), OIDC for desk sign-in and approval proofs, and the broker watch's
+      read-only look at the realm every five minutes (realm.py watch, in the clerk's image; decision 0032) (core
+      internal; KeyClerk takes plain http to loopback only).
     scope: loopback
 
   - id: F-06
@@ -247,3 +248,29 @@ flows:
     port: 8093
     purpose: The front hands the fleet routes of the edge-facing name to the fleet service.
     scope: loopback
+
+  - id: F-29
+    from: broker
+    to: partner-idp
+    protocol: https
+    port: 443
+    purpose: The broker to a vendor's own provider (decision 0018) - its discovery, token and key endpoints - for the
+      persons linked to it; outbound from the core.
+    optional: true
+
+  - id: F-30
+    from: clerk
+    to: partner-idp
+    protocol: https
+    port: 443
+    purpose: realm.py vendor reads the vendor provider's discovery document once, when an operator adds the provider
+      (the setup step runs in the clerk's image); outbound from the core.
+    optional: true
+
+  - id: F-31
+    from: clerk
+    to: lobby
+    protocol: https
+    port: 443
+    purpose: The desk pulls requests from KeyClerk's lobby; outbound from the core, the lobby opens nothing to it.
+    optional: true

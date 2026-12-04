@@ -34,6 +34,7 @@ ReliKey's own design decisions. Open questions live in `model/open-decisions.yam
 | [0028](0028-two-node-edge-election-and-fencing.md) | A second edge node: a cold spare now; two whole edges designed and kept ready; no replicated database | accepted |
 | [0029](0029-signed-updates-first-slice-and-updaters.md) | Signed updates, first slice: a vendor TUF root, manual installs, an updater per edge profile | accepted |
 | [0030](0030-phoned-unlock-at-the-edge.md) | Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key | accepted |
+| [0032](0032-security-review-design-points.md) | Open design points from the security review of 2026-12: the update gate, a failed switch, freezes, two nodes, the floor, the front and the fleet | accepted |
 | [0033](0033-the-site-as-the-unit.md) | The site as the unit: one appliance per site, the core as parent | accepted |
 | [0034](0034-cut-off-access-by-dormant-leases.md) | Cut-off access by dormant leases: decided in the core in advance, woken on site by the person | accepted |
 | [0035](0035-a-second-real-bastion.md) | A second real bastion behind the seam: The Bastion, and the seam as a contract | accepted |

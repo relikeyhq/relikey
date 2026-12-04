@@ -212,6 +212,8 @@ func TestIdleTicksWriteNoState(t *testing.T) {
 		st := r.status()
 		return st.AppliedSerial > 0 && st.AppliedSerial == r.kc.Serial()
 	})
+	// the lease's new account is recorded as the agent's once (a change, not an idle tick)
+	r.eventually("the lease's account is recorded as the agent's", func() bool { return len(r.store.Get().Owned) == 1 })
 	gen, ticks := r.generation(), r.status().Ticks
 	pulls, _ := r.kc.Counts()
 	r.eventually("20 idle ticks and 3 idle pulls", func() bool {
@@ -966,4 +968,42 @@ func TestAProtocol13LeaseGetsItsSSOCredentialFromAFetchedAddress(t *testing.T) {
 	if strings.Contains(logs.String(), "ann@example.test") {
 		t.Error("the address reached a log line")
 	}
+}
+
+// The account is the agent's from the moment it is made: a description changed before the next read does not keep
+// it past its lease (lab run 2026-12-01, security review 2026-12).
+func TestADescriptionChangedAtOnceDoesNotKeepTheAccount(t *testing.T) {
+	r := newRig(t, Enforce)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("ann's account is made", func() bool { return r.wg.DescriptionOf("ann") != "" })
+	r.wg.SetDescription("ann", "operator's own")
+	r.kc.SetLeases(nil, nil)
+	r.eventually("ann's account goes with the lease", func() bool { return r.wg.DescriptionOf("ann") == "" })
+}
+
+// Pulls that keep failing are drift, and the fleet sees the code: the held leases stay in force (security review 2026-12).
+func TestPullsThatKeepFailingAreDriftAndReachTheFleetAsACode(t *testing.T) {
+	r := newRigOff(t, Enforce, func(a *Agent) { a.PullStall = time.Second })
+	r.start()
+	t.Cleanup(r.halt)
+	r.kc.SetLeases([]fakes.FakeLease{lease("L-1", time.Now().Add(time.Hour))}, nil)
+	r.eventually("ann gets the role", func() bool { return r.roles("ann") != nil })
+	r.kc.SetFaults(true, false)
+	stalled := func() bool {
+		for _, d := range r.status().Drift {
+			if strings.Contains(d, "no bundle has arrived") {
+				return true
+			}
+		}
+		return false
+	}
+	r.eventually("the stall is drift", stalled)
+	if r.roles("ann") == nil {
+		t.Fatal("a stall ended a held lease: the edge works offline by design")
+	}
+	if c := fleetproto.DriftCodes(r.status().Drift); !slices.Contains(c, "bundle_pulls_failing") {
+		t.Fatalf("fleet codes %v", c)
+	}
+	r.kc.SetFaults(false, false)
+	r.eventually("a bundle again clears it", func() bool { return !stalled() })
 }

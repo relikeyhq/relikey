@@ -89,7 +89,8 @@ services:
 
   signer:
     <<: *clerk
-    # The checking signer (KeyClerk decision 0015): the records key lives here only, readable by this process alone;
+    # The checking signer (KeyClerk decision 0015): the records key is mounted here only. On the host the file is
+    # owned by uid 10001, which the desk, the reconciler and setup run as too: the separation is by mount (X6);
     # it signs a revision only after checking it against the last one it signed. The desk reaches it on a unix socket
     # in a volume no other service mounts.
     command: ["keyclerk.signer", "--key", "/run/secrets/records.key", "--state", "/var/lib/keyclerk",
@@ -182,8 +183,32 @@ services:
       - ./realm.py:/opt/relikey/realm.py:ro
       - ../secrets/people.json:/run/secrets/people.json:ro
       - ../secrets/relikey-setup.secret:/run/secrets/setup:ro   # the realm's setup client (later steps act as it)
+      - ../secrets/relikey-watch.secret:/run/secrets/watch:ro   # the broker watch's client, created here
       - ../secrets/keyclerk-writer.secret:/run/secrets/writer:ro
       - ../secrets/keyclerk-reader.secret:/run/secrets/reader:ro
+    depends_on: [broker]
+
+  watch:
+    <<: *clerk
+    # The broker watch (realm.py watch): every 5 minutes it reads the sign-in settings realm.py upgrade restores, as a
+    # read-only client, and logs each difference once ("drift:"). It writes nothing; the healthcheck is unhealthy
+    # while it finds any, or when its last look is stale.
+    entrypoint: ["python", "/opt/relikey/realm.py"]
+    command: ["watch"]
+    environment:
+      REALM: ${REALM}
+      BROKER_URL: ${BROKER_URL}
+      DESK_URL: ${DESK_URL}
+      WATCH_EVERY: "300"
+    volumes:
+      - ./realm.py:/opt/relikey/realm.py:ro
+      - ../secrets/relikey-watch.secret:/run/secrets/watch:ro
+    healthcheck:
+      test: ["CMD", "python", "/opt/relikey/realm.py", "watch-health"]
+      interval: 60s
+      timeout: 10s
+      retries: 1
+      start_period: 120s
     depends_on: [broker]
 
   mirror:

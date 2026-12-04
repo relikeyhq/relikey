@@ -225,6 +225,9 @@ type Observed struct {
 	RogueUnchecked map[string]bool
 	// Notes are what this tick could not check, for the drift report.
 	Notes []string
+	// Remarked are the agent's own accounts (by the ids it recorded) whose description no longer carries the marker:
+	// changed behind the agent's back. They stay the agent's, so a lease's end still removes them.
+	Remarked []string
 	// unmanagedIDs are the unmanaged accounts' ids, by name.
 	unmanagedIDs map[string]string
 }
@@ -242,6 +245,13 @@ type ObservedUser struct {
 
 // Observe reads the bastion. Sessions are read for managed users only.
 func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
+	return ObserveOwned(ctx, bas, nil)
+}
+
+// ObserveOwned reads the bastion with the ids of the accounts the agent knows as its own (recorded in its state). An
+// account is the agent's when its description carries the marker or its id is one of these: a description changed on
+// the bastion behind the agent's back does not take an account out of the agent's hands (security review 2026-12).
+func ObserveOwned(ctx context.Context, bas bastion.Admin, owned map[string]bool) (*Observed, error) {
 	o := &Observed{Roles: map[string]string{}, Managed: map[string]*ObservedUser{}, Unmanaged: map[string]bool{},
 		TargetRoles: map[string][]string{}, Unreadable: map[string]bool{}, UnreadableUsers: map[string]*ObservedUser{},
 		unmanagedIDs: map[string]string{}}
@@ -279,9 +289,14 @@ func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
 	}
 	for _, u := range users {
 		if !Managed(u.Description) {
-			o.Unmanaged[u.Name] = true
-			o.unmanagedIDs[u.Name] = u.ID
-			continue
+			if !owned[u.ID] {
+				o.Unmanaged[u.Name] = true
+				o.unmanagedIDs[u.Name] = u.ID
+				continue
+			}
+			o.Remarked = append(o.Remarked, u.Name)
+			o.Notes = append(o.Notes, fmt.Sprintf("account %s: its description was changed outside the agent and no "+
+				"longer carries the marker; it stays the agent's (recorded by its id) and is handled as one", u.Name))
 		}
 		ou := &ObservedUser{ID: u.ID, Roles: map[string]bastion.Grant{}}
 		ras, err := bas.Grants(ctx, u.ID)
@@ -325,6 +340,19 @@ func Observe(ctx context.Context, bas bastion.Admin) (*Observed, error) {
 		o.Managed[u.Name] = ou
 	}
 	return o, nil
+}
+
+// OwnedIDs are the ids of every account this read found to be the agent's, readable or not: what the agent records
+// as its own for the next read.
+func (o *Observed) OwnedIDs() map[string]bool {
+	ids := map[string]bool{}
+	for _, u := range o.Managed {
+		ids[u.ID] = true
+	}
+	for _, u := range o.UnreadableUsers {
+		ids[u.ID] = true
+	}
+	return ids
 }
 
 // ReadRoleTargets reads the targets of every role a visit lease grants. A role that
@@ -607,6 +635,8 @@ type Result struct {
 	Done    int
 	Failed  []string
 	Applied []Action // the actions that succeeded, in order (for the events, decision 0025)
+	// Created are the bastion ids of the accounts made, by username: the agent records them as its own at once.
+	Created map[string]string
 }
 
 // Execute runs the plan in order. When ctx is done (the shutdown signal) no grant
@@ -649,6 +679,9 @@ func Execute(ctx context.Context, bas bastion.Admin, provider string, p Plan, gr
 		}
 		r.Done++
 		r.Applied = append(r.Applied, a)
+	}
+	if len(created) > 0 {
+		r.Created = created
 	}
 	return r
 }

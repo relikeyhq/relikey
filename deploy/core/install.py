@@ -55,7 +55,7 @@ def pinned_busybox(image_file: Path) -> str:
 BUSYBOX = pinned_busybox(CORE / "Dockerfile.fleet")   # also fleet_page.py's helper
 
 
-CLERK_READS = ("keyclerk-writer.secret", "keyclerk-reader.secret", "relikey-setup.secret", "keyclerk-mgmt.token", "records.key", "records.pub",
+CLERK_READS = ("keyclerk-writer.secret", "keyclerk-reader.secret", "relikey-setup.secret", "relikey-watch.secret", "keyclerk-mgmt.token", "records.key", "records.pub",
                "keyclerk-seed.yaml", "people.json", "mark.key", "identity.pub")   # compose.yaml: mounted into containers running as KEYCLERK_UID
 
 
@@ -301,9 +301,51 @@ def upgrade_029_main(argv: list[str]) -> int:
     return 0
 
 
+def on_terminal() -> bool:
+    """Whether the output is a terminal: a first password is shown on the screen, never written to a pipe or a log."""
+    return sys.stdout.isatty()
+
+
+def first_password_main(argv: list[str]) -> int:
+    """Show one first person their temporary password, once, with them at the screen; it is then erased from
+    people.json, so no one person keeps every first password (security review 2026-12). realm.py first-people checks
+    the hand-over before the bootstrap admin goes."""
+    a = argparse.ArgumentParser(prog="install.py first-password", description=first_password_main.__doc__.splitlines()[0])
+    a.add_argument("--person", required=True, help="the person's broker username (the part of their e-mail before @)")
+    a.add_argument("--engine", default="podman")
+    o = a.parse_args(argv)
+    path = SECRETS / "people.json"
+    if not path.exists():
+        sys.exit(f"{path}: deleted, so the first people were handed over already. A person who lost their passkey: "
+                 "realm.py passkey-reset (deploy/core/README.md)")
+    people = json.loads(path.read_text(encoding="utf-8"))
+    p = next((q for q in people if q["username"] == o.person), None)
+    if p is None:
+        sys.exit(f"{o.person}: not one of the first people; they are " + ", ".join(q["username"] for q in people))
+    if "password" not in p:
+        sys.exit(f"{o.person}: their first password was shown at {p.get('shown_at', '?')}, and it is shown once. If "
+                 "it did not reach them, or it no longer works when they first sign in, someone else may have used it: "
+                 "do not hand over. Set a new temporary password for them in the broker's admin console with them "
+                 "present (Users, Credentials, Reset password, Temporary on), and check with realm.py first-people")
+    if not on_terminal():
+        sys.exit("first-password shows the password on the screen only: run it in a terminal, with the person "
+                 "present, not piped to a file or a log. Nothing was shown or changed.")
+    print(f"First password for {p['first_name']} {p['last_name']} ({o.person}), for them alone, shown once:")
+    print(f"    {p['password']}")
+    print("They sign in at the desk with it at once, set their own password and register their passkey. If it does not "
+          "work, stop: someone else used it (deploy/core/README.md, After install).")
+    del p["password"]
+    p["shown_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    write("people.json", json.dumps(people, indent=1) + "\n", keep=False)
+    fix_owners(o.engine)
+    return 0
+
+
 def main() -> int:
     if sys.argv[1:2] == ["upgrade-0.29"]:
         return upgrade_029_main(sys.argv[2:])
+    if sys.argv[1:2] == ["first-password"]:
+        return first_password_main(sys.argv[2:])
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--broker-host", required=True, help="the broker's name: sign-in for people and edges")
     a.add_argument("--desk-host", required=True, help="the desk's name, for people")
@@ -379,6 +421,7 @@ def main() -> int:
     write("keyclerk-writer.secret", secrets.token_urlsafe(32) + "\n")
     write("keyclerk-reader.secret", secrets.token_urlsafe(32) + "\n")
     write("relikey-setup.secret", secrets.token_urlsafe(32) + "\n")   # the realm's setup client (stack attack C1)
+    write("relikey-watch.secret", secrets.token_urlsafe(32) + "\n")   # the broker watch's read-only client
     write("keyclerk-mgmt.token", secrets.token_urlsafe(32) + "\n")   # the desk's management listener bearer (>=32 chars, 0018)
     # the reconciler signs the broker's high-water mark with its own Ed25519 key (KeyClerk 0.27.0): only it reads this
     write("mark.key", secrets.token_bytes(32).hex() + "\n")
@@ -545,8 +588,12 @@ def main() -> int:
     print("  python deploy/edge/install.py --edge <name> --desk https://" + hosts[2] + suffix +
           f" --desk-pin {pin} --bundle-key {bundle_key or '<bundle key>'} --officer-key <the edge officer's key>"
           + (f" --desk-unlock-key {unlock_key}" if unlock_key else ""))
-    print(f"first sign-in: the people seeded, temporary passwords in {shown(SECRETS / 'people.json')};"
-          " each sets a password and registers a passkey. Then remove the bootstrap admin (deploy/core/README.md).")
+    if (SECRETS / "people.json").exists():
+        print("first sign-in: the people are seeded. Show each their first password, once, with them alone at the "
+              "screen: python deploy/core/install.py first-password --person <username> (" +
+              ", ".join(p["username"] for p in json.loads((SECRETS / "people.json").read_text(encoding="utf-8")))
+              + "). Each signs in at the desk at once, sets a password and registers a passkey. Then realm.py first-people, "
+              "and remove the bootstrap admin (deploy/core/README.md).")
     return 0
 
 
