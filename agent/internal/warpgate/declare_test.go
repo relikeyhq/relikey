@@ -19,7 +19,7 @@ func TestTheDeclarationFollowsTheVersion(t *testing.T) {
 	for _, c := range []struct {
 		shown string
 		ends  bool
-	}{{"v0.30.1", false}, {"v0.30.2", true}, {"v0.30.4", true}, {"v0.31.0-rc.1", true}, {"v1.0.0", true},
+	}{{"v0.30.1", false}, {"v0.30.2", true}, {"v0.30.4", true}, {"v0.31.1", true}, {"v0.31.0-rc.1", true}, {"v1.0.0", true},
 		{"v0.29.9", false}, {"nightly", false}} {
 		w := fakes.NewWarpgate("tok", nil)
 		w.Version = c.shown

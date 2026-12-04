@@ -20,7 +20,7 @@ components:
     tls_client: hybrid
     checked: "agent/internal/httpx: RequireHybrid allows only X25519MLKEM768 on the clerk (F-06) and bastion (F-07) links and refuses a classical peer (hybrid_test.go); the negotiated group is in status.json. Full-stack run 2: status.json reported X25519MLKEM768 on both links, against the deployed front and Warpgate 0.30.0, with hybrid required"
   bastion:
-    version: 0.30.4
+    version: 0.31.1
     tls_server: hybrid
     tls_client: hybrid
     ssh_client: hybrid
@@ -40,6 +40,12 @@ components:
       v0.30.4 (2026-11-03, source): rustls 0.23.46, aws-lc-rs 1.18.2 and russh 0.65.0 as on 0.30.2 (Cargo.lock), the SSH
       client module unchanged from 0.30.2 (warp-tech/warpgate#2867, the insecure group14-sha1 list, is not in it); no
       new probe
+      v0.31.1 (2026-12-03, source): rustls 0.23.46 as before, aws-lc-rs 1.19.0 (aws-lc-sys 0.47.0), russh 0.65.4
+      (Cargo.lock). The SSH client now takes russh's default key exchange order (negotiation.rs SAFE_KEX_ORDER:
+      mlkem768x25519-sha256 first, then curve25519, then finite-field groups with SHA-256 and SHA-512 only) and adds
+      the NIST ECDH curves last (client mod.rs preferred_algos); the SHA-1 groups come only with a target's
+      allow_insecure_algos (#2867). Stronger than 0.30.4, whose client list ended in diffie-hellman-group1-sha1. The
+      agent's live tests pass on it (2026-12-03); no new TLS or SSH probe
   broker:
     version: 26.8.2-3
     tls_server: none

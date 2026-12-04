@@ -319,7 +319,7 @@ type Parameters struct {
 }
 
 // Version is Warpgate's own version without its leading v ("0.30.2"), from /@warpgate/api/info. Warpgate answers it
-// only to an authenticated caller; the admin token counts (checked on 0.30.1, 0.30.2 and 0.30.4).
+// only to an authenticated caller; the admin token counts (checked on 0.30.1, 0.30.2, 0.30.4 and 0.31.1).
 func (c *Client) Version(ctx context.Context) (string, error) {
 	base, ok := strings.CutSuffix(c.Base, "/admin/api")
 	if !ok {

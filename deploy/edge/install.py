@@ -11,7 +11,9 @@ up -d` (with `--lab`, also `-f deploy/edge/compose.lab.yaml`). Nothing here is s
 
 With --sso-issuer, Warpgate signs people in at the core's broker (decision 0010) through the client the core made
 for this edge (deploy/core/add_edge.py): authentication only. No roles claim is read; role_mappings holds one key no
-identity provider sends, and Warpgate creates no users (the agent provisions them from signed leases). --sso-ca is
+identity provider sends, and Warpgate creates no users (the agent provisions them from signed leases). From Warpgate
+0.31.0 a sign-in without a roles claim removes the mapped roles only (warp-tech/warpgate#2980), here the unused
+sso-unused; the roles the agent grants from leases are outside the mapping and stay. --sso-ca is
 for a broker behind the core's local CA. SSL_CERT_FILE is process-wide in Warpgate (its rustls native roots, OpenSSL
 for RDP, the S3 client for recordings), so it names a bundle of the public roots plus that CA, never the CA alone:
 the public roots come from --ca-bundle, or certifi, or the host's bundle.
