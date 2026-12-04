@@ -77,7 +77,14 @@ type slot struct {
 	Gen    int64          `json:"gen"`
 	SHA256 string         `json:"sha256"`
 	Body   jsontext.Value `json:"body"`
+	// Schema is the layout of Body; absent means 1. An agent refuses a slot of a newer schema than its own rather than
+	// read it without the fields it does not know and save it again without them (security review 2026-12, RT-6).
+	Schema int `json:"schema,omitempty"`
 }
+
+// Schema is the layout of the state this agent reads and writes. A release that changes it declares rollback none in
+// its manifest (decision 0029 point 7): the release before it could not read the state it leaves.
+const Schema = 1
 
 var (
 	slots      = [2]string{"state-a.json", "state-b.json"}
@@ -154,7 +161,11 @@ func Peek(dir string) (Record, error) {
 	}
 	defer root.Close()
 	s := &Store{root: root, cur: -1}
-	if present, valid := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, nil); present && !valid {
+	present, valid, newer := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, nil)
+	if newer != 0 {
+		return Record{}, fmt.Errorf("the edge state was written by a newer agent (state schema %d, this one reads %d)", newer, Schema)
+	}
+	if present && !valid {
 		return Record{}, errors.New("the edge state is unreadable in both slots")
 	}
 	return s.rec, nil
@@ -174,21 +185,32 @@ func (s *Store) Get() Record {
 }
 
 func (s *Store) load() error {
-	if present, valid := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, &s.body); present && !valid {
+	present, valid, newer := loadPair(s, slots, maxSlot, &s.gen, &s.cur, &s.rec, &s.body)
+	if newer == 0 {
+		var chainPresent, chainValid bool
+		chainPresent, chainValid, newer = loadPair(s, chainSlots, maxChainSlot, &s.chainGen, &s.chainCur, &s.chain, nil)
+		if newer == 0 && chainPresent && !chainValid {
+			return errors.New("the event chain head is unreadable in both slots: refusing to start, since the event " +
+				"sequence would start again and reuse numbers (restore the state directory from a backup; or remove " +
+				"chain-a.json and chain-b.json to start a new chain, which a verifier then sees as a break)")
+		}
+	}
+	if newer != 0 {
+		return fmt.Errorf("the edge state was written by a newer agent (state schema %d, this agent reads %d): "+
+			"refusing to start, since reading it would drop what this agent does not know; run the newer release "+
+			"again (relikey-update resume), or restore the state directory from the backup made before it", newer, Schema)
+	}
+	if present && !valid {
 		return errors.New("the edge state is unreadable in both slots: refusing to start without floors " +
 			"(restore the state directory from a backup, or re-enrol the edge)")
-	}
-	if present, valid := loadPair(s, chainSlots, maxChainSlot, &s.chainGen, &s.chainCur, &s.chain, nil); present && !valid {
-		return errors.New("the event chain head is unreadable in both slots: refusing to start, since the event " +
-			"sequence would start again and reuse numbers (restore the state directory from a backup; or remove " +
-			"chain-a.json and chain-b.json to start a new chain, which a verifier then sees as a break)")
 	}
 	return nil
 }
 
 // loadPair reads the newest valid slot of a pair into v, with its generation and index, and its body as stored into
-// raw when raw is not nil; it says whether either slot exists and whether either is valid.
-func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int, v *T, raw *[]byte) (present, valid bool) {
+// raw when raw is not nil; it says whether either slot exists, whether either is valid, and the schema of a slot newer
+// than this agent's (0 when none: such a slot is never read).
+func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int, v *T, raw *[]byte) (present, valid bool, newer int) {
 	for i, name := range pair {
 		b, err := s.read(name, limit)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -206,6 +228,10 @@ func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int
 		if hex.EncodeToString(sum[:]) != sl.SHA256 {
 			continue
 		}
+		if sl.Schema > Schema {
+			newer = max(newer, sl.Schema)
+			continue
+		}
 		var r T
 		if json.Unmarshal(sl.Body, &r) != nil {
 			continue
@@ -218,7 +244,7 @@ func loadPair[T any](s *Store, pair [2]string, limit int64, gen *int64, cur *int
 			}
 		}
 	}
-	return present, valid
+	return present, valid, newer
 }
 
 func (s *Store) read(name string, limit int64) ([]byte, error) {
@@ -290,7 +316,7 @@ func (s *Store) save(r Record) error {
 		return nil // unchanged: a rewrite would only wear the flash (AG-14)
 	}
 	sum := sha256.Sum256(body)
-	out, err := json.Marshal(slot{Gen: s.gen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body})
+	out, err := json.Marshal(slot{Gen: s.gen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body, Schema: Schema})
 	if err != nil {
 		return err
 	}
@@ -364,7 +390,7 @@ func (s *Store) SaveChain(h events.Head) error {
 		return err
 	}
 	sum := sha256.Sum256(body)
-	out, err := json.Marshal(slot{Gen: s.chainGen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body})
+	out, err := json.Marshal(slot{Gen: s.chainGen + 1, SHA256: hex.EncodeToString(sum[:]), Body: body, Schema: Schema})
 	if err != nil {
 		return err
 	}

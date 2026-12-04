@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -19,6 +20,7 @@ import (
 //	<dir>/timestamp.json
 //	<dir>/snapshot.json
 //	<dir>/targets.json
+//	<dir>/targets/<name>   each release manifest of the edge's profile, its target name path-escaped
 //
 // The fetcher is not trusted with more than the bytes: the reader takes regular files only (a symbolic link could
 // point the privileged unit at a file the fetcher may not read), reads no more than the limits allow, and passes the
@@ -35,12 +37,9 @@ const maxEntries = 4096
 // mixed with another refresh, and nothing outside it is reached.
 func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 	var s Set
-	if err := regularDir(dir); err != nil {
-		return s, err
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := openSpool(dir)
 	if err != nil {
-		return s, fmt.Errorf("the spool: %w", err)
+		return s, err
 	}
 	defer root.Close()
 	names, err := listNames(root)
@@ -87,6 +86,30 @@ func ReadSpool(dir string, trustedVersion int64, l Limits) (Set, error) {
 	return s, nil
 }
 
+// ReadTarget reads one release manifest the spool holds, by its target name, under the same rules as ReadSpool, at
+// most max bytes (the length the verified targets metadata names). The caller checks it against that target's hashes;
+// it reads under the spool's lock, so the manifest comes from the refresh ReadSpool read.
+func ReadTarget(dir, name string, max int64) ([]byte, error) {
+	root, err := openSpool(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	fi, err := root.Lstat("targets")
+	if err != nil {
+		return nil, fmt.Errorf("the spool: %w", err)
+	}
+	if !fi.IsDir() {
+		return nil, errors.New("the spool's targets is not a directory (a symbolic link is refused)")
+	}
+	sub, err := root.OpenRoot("targets")
+	if err != nil {
+		return nil, fmt.Errorf("the spool: %w", err)
+	}
+	defer sub.Close()
+	return readCapped(sub, url.PathEscape(name), max)
+}
+
 func listNames(root *os.Root) ([]string, error) {
 	d, err := root.Open(".")
 	if err != nil {
@@ -111,15 +134,26 @@ func listNames(root *os.Root) ([]string, error) {
 	}
 }
 
-func regularDir(dir string) error {
-	fi, err := os.Lstat(dir)
+// openSpool opens the spool directory as a root and checks that what was opened is the directory examined, so a
+// directory swapped for a symbolic link between the two is refused (security review 2026-12).
+func openSpool(dir string) (*os.Root, error) {
+	before, err := os.Lstat(dir)
 	if err != nil {
-		return fmt.Errorf("the spool: %w", err)
+		return nil, fmt.Errorf("the spool: %w", err)
 	}
-	if !fi.IsDir() {
-		return fmt.Errorf("the spool %s is not a directory (a symbolic link is refused)", dir)
+	if !before.IsDir() {
+		return nil, fmt.Errorf("the spool %s is not a directory (a symbolic link is refused)", dir)
 	}
-	return nil
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("the spool: %w", err)
+	}
+	after, err := root.Stat(".")
+	if err != nil || !os.SameFile(before, after) {
+		root.Close()
+		return nil, fmt.Errorf("the spool %s changed while it was opened (a symbolic link is refused)", dir)
+	}
+	return root, nil
 }
 
 var errNotRegular = errors.New("not a regular file (a symbolic link or device is refused)")

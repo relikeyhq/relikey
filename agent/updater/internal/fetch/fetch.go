@@ -25,6 +25,7 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
+	"relikey/agent/internal/flock"
 	"relikey/agent/internal/tuf"
 )
 
@@ -48,6 +49,10 @@ type Result struct {
 var rootFile = regexp.MustCompile(`^([1-9][0-9]{0,18})\.root\.json$`)
 
 // Refresh runs one refresh and replaces the spool with it. Nothing is spooled unless go-tuf accepted the whole refresh.
+// MaxManifest caps a release manifest whatever its signed length says, as the privileged unit does
+// (update.MaxManifest; security review 2026-12, U-C10): a misused targets key cannot make the fetcher download much.
+const MaxManifest = 64 << 10
+
 func Refresh(c Config) (*Result, error) {
 	u, err := url.Parse(c.MetadataURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -62,6 +67,15 @@ func Refresh(c Config) (*Result, error) {
 			return nil, err
 		}
 	}
+	// one fetcher at a time: a second one started while one runs (a timer and a hand-run refresh) leaves at once
+	unlock, err := flock.TryLock(filepath.Join(c.CacheDir, "fetch.lock"))
+	if errors.Is(err, flock.ErrHeld) {
+		return nil, errors.New("another relikey-fetch run holds this cache; it spools its refresh when it ends")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the fetcher's lock: %w", err)
+	}
+	defer unlock()
 	trusted, err := startRoot(filepath.Join(meta, "root.json"), c.RootFile)
 	if err != nil {
 		return nil, err
@@ -109,6 +123,10 @@ func Refresh(c Config) (*Result, error) {
 	for name, tf := range up.GetTopLevelTargets() {
 		if profileOf(tf.Custom) != c.Profile {
 			continue
+		}
+		if tf.Length > MaxManifest {
+			return nil, fmt.Errorf("target %s: its signed length %d is over the %d a manifest may be: not downloaded "+
+				"(the targets key may be misused; the privileged unit refuses it too)", name, tf.Length, MaxManifest)
 		}
 		_, data, err := up.DownloadTarget(tf, "", "")
 		if err != nil {
@@ -203,7 +221,8 @@ func (r *recorder) taken() map[int64][]byte {
 
 // spool writes the refresh into a new directory beside the spool and swaps it in, so the privileged unit reads either
 // the last refresh or this one, never a mix: tuf.ReadSpool reads through one handle on the directory it opened.
-// One fetcher runs at a time (its timer unit); nothing here locks against a second.
+// The swap holds the spool's lock (shared with the privileged unit), so the unit never finds the spool gone between
+// the two renames; Refresh's run lock keeps a second fetcher out.
 func spool(dir, meta, roots string, manifests map[string][]byte, maxRoots int) error {
 	next, old := dir+".new", dir+".old"
 	if err := os.RemoveAll(next); err != nil {
@@ -247,6 +266,11 @@ func spool(dir, meta, roots string, manifests map[string][]byte, maxRoots int) e
 	// whose names point at unwritten bytes)
 	syncDir(filepath.Join(next, "targets"))
 	syncDir(next)
+	release, err := flock.Lock(dir + ".lock")
+	if err != nil {
+		return fmt.Errorf("the spool's lock: %w", err)
+	}
+	defer release()
 	if err := os.RemoveAll(old); err != nil {
 		return err
 	}
