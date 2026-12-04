@@ -89,6 +89,30 @@ var VisitKeyTypes = []string{"sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp2
 // FromLeases builds the desired state from leases alone.
 func FromLeases(leases []kcedge.Lease) Desired { return FromLive(leases, nil) }
 
+// AddLeaseKeys makes each lease's SSH key (edge protocol 1.9's ssh_key) a sign-in key of its account: for a bastion
+// without single sign-on, where a key is the only way in (decision 0035). The key types are those a visit lease may
+// install; a lease without a usable key leaves its person no way in, which the drift says. Accounts two people claim
+// (AG-9) get nothing.
+func (d *Desired) AddLeaseKeys(leases []kcedge.Lease) {
+	for _, l := range leases {
+		u := d.Users[l.Username]
+		if u == nil {
+			continue
+		}
+		if l.SSHKey == "" {
+			d.Drift = append(d.Drift, fmt.Sprintf("lease %s carries no SSH key: on a bastion without single sign-on %s "+
+				"cannot sign in (the person registers a key at the desk)", l.LeaseID, l.Username))
+			continue
+		}
+		key, why := normaliseKey(l.SSHKey)
+		if why != "" {
+			d.Drift = append(d.Drift, fmt.Sprintf("lease %s: %s: %s cannot sign in", l.LeaseID, why, l.Username))
+			continue
+		}
+		u.Keys[key] = true
+	}
+}
+
 func newUser() *DesiredUser {
 	return &DesiredUser{Roles: map[string]time.Time{}, MaxSession: map[string]time.Duration{}, Keys: map[string]bool{},
 		LeaseTargets: map[string][]string{},
@@ -585,7 +609,7 @@ func Compute(d Desired, o *Observed, provider string) Plan {
 		} else {
 			uid = ou.ID
 		}
-		if du.Email != "" && (ou == nil || !slices.ContainsFunc(ou.SSO, func(c bastion.Identity) bool {
+		if provider != "" && du.Email != "" && (ou == nil || !slices.ContainsFunc(ou.SSO, func(c bastion.Identity) bool {
 			return c.Email == du.Email && c.Provider == provider
 		})) {
 			add(Action{Kind: AddSSO, Username: name, UserID: uid, Email: du.Email, Why: "sign-in for a live lease"})

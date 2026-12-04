@@ -71,6 +71,8 @@ func RotationStatement(edge string, officer, next ed25519.PrivateKey, change fun
 type FakeLease struct {
 	ID, Person, Username, Email, Target, Role, Class string
 	From, Until                                      time.Time
+	// SSHKey is the person's SSH key, which leases carry from edge protocol 1.9; left out when empty.
+	SSHKey string
 }
 
 // FakeVisit is a visit lease the fake desk grants (KeyClerk 0014 edge_visit_leases).
@@ -206,9 +208,13 @@ func (k *KeyClerk) bundle() kcedge.Sealed {
 		if k.Protocol13 {
 			email = nil
 		}
-		leases = append(leases, kcedge.Object{"lease_id": l.ID, "person": l.Person, "username": l.Username,
+		lo := kcedge.Object{"lease_id": l.ID, "person": l.Person, "username": l.Username,
 			"email": email, "target": l.Target, "role": l.Role, "class": l.Class, "roles": []kcedge.Value{},
-			"from": iso(l.From), "until": iso(l.Until)})
+			"from": iso(l.From), "until": iso(l.Until)}
+		if l.SSHKey != "" {
+			lo["ssh_key"] = l.SSHKey
+		}
+		leases = append(leases, lo)
 	}
 	visits := []kcedge.Value{}
 	for _, v := range k.Visits {

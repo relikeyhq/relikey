@@ -54,6 +54,7 @@ nav:
   - Understand it:
       - Architecture: architecture.md
       - The edge agent: agent.md
+      - The bastion adapter protocol: bastion-adapter-protocol.md
       - The fleet: fleet.md
       - Signed updates: updates.md
       - The KeyClerk edge interface: keyclerk-edge-interface.md
