@@ -35,3 +35,8 @@ ReliKey's own design decisions. Open questions live in `model/open-decisions.yam
 | [0029](0029-signed-updates-first-slice-and-updaters.md) | Signed updates, first slice: a vendor TUF root, manual installs, an updater per edge profile | accepted |
 | [0030](0030-phoned-unlock-at-the-edge.md) | Phoned unlock at the edge: a challenge, one code, a short visit lease on the person's enrolled hardware key | accepted |
 | [0032](0032-security-review-design-points.md) | Open design points from the security review of 2026-12: the update gate, a failed switch, freezes, two nodes, the floor, the front and the fleet | accepted |
+| [0033](0033-the-site-as-the-unit.md) | The site as the unit: one appliance per site, the core as parent | accepted |
+| [0034](0034-cut-off-access-by-dormant-leases.md) | Cut-off access by dormant leases: decided in the core in advance, woken on site by the person | accepted |
+| [0035](0035-a-second-real-bastion.md) | A second real bastion behind the seam: The Bastion, and the seam as a contract | accepted |
+| [0036](0036-the-broker-role-as-a-contract.md) | The broker role as a contract: what ReliKey and its clerk need from whoever signs people in | accepted |
+| [0037](0037-lease-credentials-for-rdp-and-web.md) | Lease credentials for RDP and web: a Warpgate credential the agent mints and removes | accepted |
