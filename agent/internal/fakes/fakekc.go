@@ -107,6 +107,7 @@ type KeyClerk struct {
 	// governed, when set, is carried as governed_roles (KeyClerk decision 0025); nil leaves the member out.
 	governed *[]string
 	head     kcedge.Value // records_head (edge protocol 1.4); nil leaves it out
+	active   kcedge.Value // active {node_key, since} (edge protocol 1.9); nil leaves it out
 	Leases   []FakeLease
 	Visits   []FakeVisit
 	Revoked  []string
@@ -227,7 +228,7 @@ func (k *KeyClerk) bundle() kcedge.Sealed {
 		"policy": kcedge.Object{"modules": kcedge.Object{"ceiling": kcedge.Object{"sha256": hex.EncodeToString(sum[:])}},
 			"release": nil, "entrypoints": []kcedge.Value{}}},
 		kcedge.BundleFormat)
-	if k.governed != nil || k.head != nil {
+	if k.governed != nil || k.head != nil || k.active != nil {
 		obj := kcedge.Object{}
 		raw, _ := base64.StdEncoding.DecodeString(s.Bytes)
 		v, _ := kcedge.Parse(raw)
@@ -246,10 +247,25 @@ func (k *KeyClerk) bundle() kcedge.Sealed {
 		if k.head != nil {
 			obj["records_head"] = k.head
 		}
+		if k.active != nil {
+			obj["active"] = k.active
+		}
 		s = Seal(k.BundleKey, obj, kcedge.BundleFormat)
 	}
 	k.last = &s
 	return s
+}
+
+// SetActive makes the next bundles name this enrolment key id as the edge's active node (edge protocol 1.9); "" leaves
+// the member out.
+func (k *KeyClerk) SetActive(nodeKey string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.active = nil
+	if nodeKey != "" {
+		k.active = kcedge.Object{"node_key": nodeKey, "since": time.Now().UTC().Format("2006-01-02T15:04:05Z")}
+	}
+	k.last = nil
 }
 
 // SetRecordsHead makes the next bundles carry this records_head (edge protocol 1.4).
