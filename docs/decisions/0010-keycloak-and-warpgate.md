@@ -2,6 +2,8 @@
 
 - Status: accepted (2026-10-23; derived from decisions 0004, 0005 and 0007 and proven in a lab; operator: "continue
   integrating with keycloak, we know we'll need that")
+- Amended by 0036 (2026-12-03): the identity key is the provider's subject (Warpgate 0.31.1 `match_by: subject`), not
+  the e-mail; e-mail stays admin-only but no longer binds.
 - Date: 2026-10-23
 - Evidence: the lab harness (kept with the maintainer) - Keycloak 26.8.1 and a Warpgate release build on the lab box, driven through
   Warpgate's own e2e harness; results below.
