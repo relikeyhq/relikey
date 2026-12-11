@@ -57,6 +57,9 @@ type SSOCredential struct {
 	ID       string `json:"id"`
 	Provider string `json:"provider"`
 	Email    string `json:"email"`
+	// Subject is the provider's subject the credential matches by when the provider is set to match_by: subject
+	// (Warpgate 0.31.1, #2814; decision 0036). Empty on older Warpgates and on e-mail-matched credentials.
+	Subject string `json:"subject,omitempty"`
 }
 
 // PublicKeyCredential is an SSH public key a user signs in with (visit leases).
@@ -245,6 +248,38 @@ func (c *Client) SSOCredentials(ctx context.Context, userID string) (out []SSOCr
 func (c *Client) AddSSOCredential(ctx context.Context, userID, provider, email string) error {
 	return c.do(ctx, http.MethodPost, "/users/"+url.PathEscape(userID)+"/credentials/sso",
 		map[string]string{"provider": provider, "email": email}, nil)
+}
+
+// AddSSOCredentialSubject adds an SSO credential bound to the provider's subject as well as the e-mail (Warpgate
+// 0.31.1; decision 0036). Not used by the agent until a lease carries the subject.
+func (c *Client) AddSSOCredentialSubject(ctx context.Context, userID, provider, email, subject string) error {
+	return c.do(ctx, http.MethodPost, "/users/"+url.PathEscape(userID)+"/credentials/sso",
+		map[string]string{"provider": provider, "email": email, "subject": subject}, nil)
+}
+
+// AddPasswordCredential adds a password the user signs in with and returns the credential's id (decision 0037).
+func (c *Client) AddPasswordCredential(ctx context.Context, userID, password string) (out OtherCredential, err error) {
+	err = c.do(ctx, http.MethodPost, "/users/"+url.PathEscape(userID)+"/credentials/passwords",
+		map[string]string{"password": password}, &out)
+	return out, err
+}
+
+// SetCredentialPolicy sets which credentials the user must present per protocol (http, rdp, ssh, ...), leaving the
+// protocols not named as they are and every other field of the user unchanged.
+func (c *Client) SetCredentialPolicy(ctx context.Context, userID string, policy map[string][]string) error {
+	var u map[string]any
+	if err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(userID), nil, &u); err != nil {
+		return err
+	}
+	cp, _ := u["credential_policy"].(map[string]any)
+	if cp == nil {
+		cp = map[string]any{}
+	}
+	for proto, kinds := range policy {
+		cp[proto] = kinds
+	}
+	u["credential_policy"] = cp
+	return c.do(ctx, http.MethodPut, "/users/"+url.PathEscape(userID), u, nil)
 }
 
 func (c *Client) DeleteSSOCredential(ctx context.Context, userID, id string) error {
