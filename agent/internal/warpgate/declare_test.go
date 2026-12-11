@@ -30,7 +30,7 @@ func TestTheDeclarationFollowsTheVersion(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.shown, err)
 		}
-		if d.Product != "warpgate" || d.Version != strings.TrimPrefix(c.shown, "v") || !slices.Equal(d.Adapter, []string{"reads_hardening"}) {
+		if d.Product != "warpgate" || d.Version != strings.TrimPrefix(c.shown, "v") || !slices.Equal(d.Adapter, []string{"extends_grants", "reads_hardening"}) {
 			t.Fatalf("%s: %+v", c.shown, d)
 		}
 		if !slices.IsSorted(d.Capabilities) || !slices.Contains(d.Capabilities, "expires_grants") ||
