@@ -9,6 +9,7 @@ Generated from the sources, so it cannot drift from them.
 - [Flows and ports](flows.md): every connection ReliKey allows
 - [Access patterns](patterns.md): how a person reaches each kind of legacy system
 - [Profiles](profiles.md): which product fills each role
+- [The broker contract](broker-contract.md): what ReliKey and its clerk need from whoever signs people in
 - [agent.json](agent-config.md): the edge agent's configuration
 - [Commands](commands.md): the agent, the installers and the realm setup
 - [Cryptography](crypto.md): every link, format and trust anchor with its quantum status; also as a CycloneDX CBOM

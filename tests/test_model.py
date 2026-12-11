@@ -221,3 +221,41 @@ def test_a_link_without_tls_is_loopback_in_the_flows_too():
     scopes["F-08"] = None
     errors, _ = cm.check_crypto({}, ids, None, scopes)
     assert [e for e in errors if e.startswith("crypto.yaml F-08: kex none, but flows.yaml does not scope")]
+
+
+def broker():
+    return copy.deepcopy(cm.load("broker-contract.yaml"))
+
+
+def test_the_shipped_broker_contract_holds():
+    errors, _ = cm.check_broker_contract(broker())
+    assert errors == []
+
+
+def test_a_broker_binding_whose_text_left_the_code_is_refused():
+    doc = broker()
+    doc["requirements"][2]["keycloak"]["evidence"] = ["deploy/core/realm.py :: \"claim.name\": \"anchor-renamed\""]
+    errors, _ = cm.check_broker_contract(doc)
+    assert any("B3" in e and "no longer holds" in e for e in errors)
+
+
+def test_a_must_the_reference_broker_does_not_meet_is_refused():
+    doc = broker()
+    doc["requirements"][0]["keycloak"]["status"] = "gap"
+    errors, _ = cm.check_broker_contract(doc)
+    assert any("B1" in e and "must requirement Keycloak does not meet" in e for e in errors)
+
+
+def test_a_missing_broker_requirement_is_refused():
+    doc = broker()
+    del doc["requirements"][5]
+    errors, _ = cm.check_broker_contract(doc)
+    assert any("in that order" in e for e in errors)
+
+
+def test_a_may_without_its_fallback_is_refused():
+    doc = broker()
+    del doc["requirements"][13]["fallback"]
+    errors, _ = cm.check_broker_contract(doc)
+    assert any("B13" in e and "fallback" in e for e in errors)
+
