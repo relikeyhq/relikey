@@ -1,6 +1,6 @@
 module relikey/agent/updater
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/sigstore/sigstore v1.11.4
