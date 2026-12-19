@@ -1,6 +1,6 @@
 module relikey/agent/tools/sbom
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod
 
