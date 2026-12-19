@@ -1,0 +1,85 @@
+# Crypto inventory: every place ReliKey signs, verifies, exchanges keys, encrypts to a public key or speaks TLS, with
+# its post-quantum position. tools/crypto_check.py keeps it complete; the CBOM of each release is made from it.
+# Hashes, HMACs and symmetric ciphers (SHA-256, HMAC-SHA-256, AES-GCM) need no change and are not listed.
+
+exclude = ["tests/**", "tools/**", "**/*_test.go", "**/testdata/**", "agent/internal/fakes/**",
+           "agent/internal/testemit/**", "fleet/internal/registry/regtest/**", "agent/cmd/relikey-soak/**"]
+
+[[use]]
+id = "C-01"
+use = "sign"
+where = ["agent/pkg/fleetproto/*.go", "fleet/internal/enrol/*.go", "fleet/internal/fleet/*.go",
+         "fleet/cmd/relikey-fleet/*.go", "agent/internal/enrolkey/*.go", "agent/internal/agent/*.go",
+         "agent/cmd/relikey-agent/*.go", "agent/cmd/relikey-demo/*.go"]
+algorithms = ["Ed25519"]
+status = "classical-planned"
+plan = "operator 2026-12-12: adopt the hybrid Ed25519 plus ML-DSA format KeyClerk decides by end 2028 (its roadmap G-6), so the edge carries one signature scheme for both protocols; reports are checked on receipt"
+note = "the fleet protocol (decision 0026): edge reports, enrolment and enrolment-key rotation, signed by the edge's enrolment key and checked by the fleet service"
+agility = "the report format carries a version; keys are raw Ed25519"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-02"
+use = "sign"
+where = ["agent/internal/kcedge/*.go", "agent/internal/keyclerk/*.go", "adapters/clerk/*.py", "deploy/core/*.py",
+         "deploy/edge/*.py"]
+algorithms = ["Ed25519", "ECDH-P256"]
+status = "classical-blocked"
+blocker = "the KeyClerk edge protocol (1.9) defines these: Ed25519 seals and requests, P-256 ECDH for the phoned unlock (kc-unlock-v2); KeyClerk's roadmap G-6 moves them to a hybrid KEM and a hybrid Ed25519 plus ML-DSA format"
+note = "ReliKey follows the protocol version it pins"
+agility = "edge protocol objects name their format version"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-03"
+use = "ssh"
+where = ["agent/internal/unlock/*.go"]
+algorithms = ["Ed25519", "ECDSA-P256"]
+status = "classical-blocked"
+blocker = "the presence proof is an SSHSIG by the person's SSH or FIDO2 key; OpenSSH and FIDO2 offer no post-quantum signature yet"
+note = "checked once, at the unlock"
+agility = "SSH key types are named on the wire"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-04"
+use = "verify"
+where = ["agent/internal/tuf/*.go"]
+algorithms = ["Ed25519", "ECDSA-P256"]
+status = "classical-blocked"
+blocker = "TUF metadata (the updater's privileged unit, decision 0029) names key types from the TUF specification and its signing tools, which define no post-quantum key type yet"
+note = "release signatures must hold for as long as a release can be installed"
+agility = "TUF keys name keytype and scheme; the root rotates keys"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-05"
+use = "verify"
+where = ["fleet/internal/registry/*.go"]
+algorithms = ["ECDSA-P256", "Ed25519", "RSA-PKCS1v15"]
+status = "classical-blocked"
+blocker = "officers approve with passkeys (WebAuthn), which sign with classical algorithms only"
+note = "the officer registry chain keeps these assertions as evidence"
+agility = "COSE keys name their algorithm"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-06"
+use = "tls"
+where = ["agent/internal/httpx/*.go", "fleet/internal/page/*.go"]
+algorithms = ["X25519MLKEM768", "X25519"]
+status = "hybrid"
+note = "the agent requires X25519MLKEM768 (TLS 1.3, no other group) towards the bastion and KeyClerk; other peers and the fleet page use Go 1.27's default groups, hybrid first"
+agility = "TLS negotiates the group; RequireHybrid pins it"
+reviewed = 2026-12-12
+
+[[use]]
+id = "C-07"
+use = "certificate"
+where = ["deploy/core/install.py", "deploy/edge/install.py", "agent/cmd/relikey-agent/*.go", "agent/internal/httpx/*.go"]
+algorithms = ["ECDSA-P256"]
+status = "classical-blocked"
+blocker = "the front's certificate is served to browsers and TLS libraries that do not verify post-quantum certificates yet; peers are pinned by certificate hash"
+note = "the key exchange of the same connections is hybrid (C-06)"
+agility = "X.509 names the signature algorithm"
+reviewed = 2026-12-12
