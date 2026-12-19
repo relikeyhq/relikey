@@ -1,6 +1,7 @@
 # 0005: A small edge next to the system, a shared core elsewhere
 
 - Status: accepted (operator, 2026-10-23: as amended by 0007, 0008 and 0009 after red team 1)
+- Amended by 0033 (2026-12-03): the recommended shape is one site appliance per site, not an edge per system.
 - Date: 2026-10-23
 - Amended by 0009: the edge keeps a sized recording store; Warpgate is glibc-linked (not a static binary) and about
   100 MB on disk; armv7 stays a stretch profile that only warns.

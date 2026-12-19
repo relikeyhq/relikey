@@ -91,3 +91,41 @@ The full source log (every repository, search and page consulted) is kept with t
 | Kubernetes version skew policy | the kubelet up to three minor versions older than the API server, never newer | the skew policy (point 11: two) |
 | SLSA v1.2 | build levels L0 to L3; provenance as an in-toto attestation | the target for signed releases |
 
+
+## OT remote access products and a cut-off site (2026-12-03, for decisions 0033 to 0035)
+The commercial products a regulated site would shortlist, read from their own documentation. Gartner publishes a
+Market Guide for CPS Secure Remote Access (2026), so this is an established category.
+
+| Product | What it does | How it compares |
+|---|---|---|
+| Cisco Secure Equipment Access | a gateway as an IOx app on Cisco industrial switches (IE3300, IE3400), policy in Cisco's cloud | the same "edge on a switch" placement; cloud-brokered, no documented grant while cut off |
+| Xage | "resilient offline enforcement" of existing policy at the edge, fallback to a site-level directory | enforces what it holds while disconnected; no documented new grant issued on site |
+| Claroty SRA / xDome | site components, approvals centrally (also from a phone) | central approval; a past flaw in its site component exposed the key that let sessions be forged: the appliance's key is the whole authority |
+| Secomea, TOSIBOX, Ewon | remote access appliances with their own access stores | a separate local access store, not a delegation from a central one |
+| BeyondTrust PRA, CyberArk Remote Access, Zscaler for OT | vendor-cloud privileged remote access | cloud-dependent; commercial support and certification |
+
+What ReliKey takes from them: none documents new grants issued at a site while it is cut off, and Microsoft's Entra
+backup authentication deliberately creates no new sessions then. ReliKey therefore keeps every decision in the core
+and only lets a person wake one on site (dormant leases, 0034). What sets ReliKey apart is not offline operation as
+such but open source (EUPL), self-hosting with no vendor cloud, a per-lease LDAP credential, decisions signed in the
+core and carried by the edge, and a verifiable supply chain.
+
+Sources: cisco.com (Secure Equipment Access data sheet and IOx overview), xage.com/ot-remote-access and Xage's
+Forescout data sheet, claroty.com/industrial-cybersecurity/sra, kb.secomea.com, learn.microsoft.com (Entra backup
+authentication).
+
+## Open-source bastions behind the seam (2026-12-03, for decision 0035)
+
+| Project | Licence | Fit to ReliKey's bastion seam |
+|---|---|---|
+| Warpgate | Apache-2.0 | the reference adapter: expiring role grants, SSO (by e-mail, or by subject from 0.31.1), sessions listed and closed, per-protocol credential policy |
+| The Bastion (OVHcloud) | Apache-2.0 | chosen second adapter (0035): SSH only; access with a TTL, JSON output; no single sign-on; no command to close another account's live session |
+| JumpServer | GPL-3.0 (community) | SSH, RDP, databases, Kubernetes, recording; heavy; expiring permissions in the community API not confirmed |
+| Apache Guacamole | Apache-2.0 | web gateway for RDP, VNC and SSH; login windows; encrypted-JSON sign-in that works without a broker (0037's fallback) |
+| Teleport | source AGPL-3.0, community binaries under a commercial licence (under 100 employees and 10 M USD revenue, no embedding) | the richest model; its binaries cannot be shipped to the target sites |
+| HashiCorp Boundary | community edition archived 2026-10-08 | no longer a candidate |
+| Vauban, Cardea, omni-sag, custodexa | various | young projects; too early to depend on |
+
+Sources: ovh.github.io/the-bastion (accountAddPersonalAccess, the JSON API), github.com/jumpserver/jumpserver,
+guacamole.apache.org (restrictions, encrypted JSON authentication), goteleport.com (the community licence),
+github.com/warp-tech/warpgate (#2814).

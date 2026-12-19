@@ -1,6 +1,8 @@
 # 0006: Working without a network, and break-glass
 
 - Status: accepted (operator, 2026-10-23: as amended by 0007, 0008 and 0009 after red team 1)
+- Amended by 0034 (2026-12-03): dormant leases, signed in the core in advance and woken on site by the person during a
+  measured cut-off, sit between pre-staged visit leases and phoned unlock.
 - Date: 2026-10-23
 - Amended by 0009: the local access port opens a logged, SSH-only window on link-up.
 - Amended by 0008: level 4 hardened and assured-only; level 5 when the edge is dead is a legacy-native escrowed account.
