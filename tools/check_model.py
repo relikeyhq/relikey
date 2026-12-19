@@ -243,7 +243,55 @@ def check() -> tuple[list[str], list[str]]:
                                       f"(decision 0001). Move it to the deployment's own configuration")
     e2, w2 = check_crypto(components, flow_ids, {f.get("id"): f.get("protocol") for f in flows},
                           {f.get("id"): f.get("scope") for f in flows})
-    return errors + e2 + check_compose_pins(components), warnings + w2
+    e3, w3 = check_broker_contract(load("broker-contract.yaml"))
+    return errors + e2 + e3 + check_compose_pins(components), warnings + w2 + w3
+
+
+BROKER_IDS = ["B1", "B2", "B3", "B4", "B5a", "B5b", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "B13", "B14", "B15",
+              "B16", "B17"]
+
+
+def check_broker_contract(doc: dict) -> tuple[list[str], list[str]]:
+    """The broker role as a contract (decision 0036): every requirement once, in order, each must held by Keycloak's
+    binding, and each piece of evidence still in its file. A binding whose text left the file fails here, so the
+    contract cannot drift from realm.py silently."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    reqs = doc.get("requirements") or []
+    ids = [r.get("id") for r in reqs]
+    if ids != BROKER_IDS:
+        errors.append(f"broker-contract.yaml: requirements {ids}, want {BROKER_IDS} in that order (decision 0036)")
+    for r in reqs:
+        rid, kc = r.get("id"), r.get("keycloak") or {}
+        if r.get("level") not in ("must", "may"):
+            errors.append(f"broker {rid}: level is must or may")
+        if r.get("level") == "may" and not r.get("fallback"):
+            errors.append(f"broker {rid}: a may requirement names its fallback when absent")
+        if not r.get("need") or not r.get("relied_on_by"):
+            errors.append(f"broker {rid}: need and relied_on_by say what is required and who relies on it")
+        gap = kc.get("status") == "gap"
+        if gap and r.get("level") == "must":
+            errors.append(f"broker {rid}: a must requirement Keycloak does not meet; the reference broker must meet "
+                          "every must (decision 0036)")
+        if gap:
+            warnings.append(f"broker {rid} ({r.get('need', '')[:60]}): Keycloak gap: {kc.get('binding', '')[:80]}")
+            continue
+        if not kc.get("binding") or not (kc.get("evidence") or kc.get("by") in ("keycloak", "keyclerk")):
+            errors.append(f"broker {rid}: the keycloak binding needs evidence (path :: text) or by: keycloak|keyclerk")
+        for ev in kc.get("evidence") or []:
+            path, sep, text = ev.partition(" :: ")
+            f = ROOT / path
+            if not sep or not text:
+                errors.append(f"broker {rid}: evidence {ev!r} is path :: text")
+            elif not f.is_file():
+                errors.append(f"broker {rid}: {path} does not exist; point the evidence at where the binding lives now")
+            elif text not in f.read_text(encoding="utf-8"):
+                errors.append(f"broker {rid}: {path} no longer holds {text!r}: the binding moved or went; update the "
+                              "evidence, or restore the setting the contract needs")
+        ent = r.get("entra") or {}
+        if ent.get("status") not in ("candidate", "gap"):
+            errors.append(f"broker {rid}: entra status is candidate (unverified) or gap")
+    return errors, warnings
 
 
 # An image reference as the shipped compose files write it: name, tag and digest.
