@@ -6,7 +6,7 @@ name: relikey-edge
 
 services:
   warpgate:
-    image: ghcr.io/warp-tech/warpgate:0.30.4@sha256:c81537790bd316686ba5eb89f674cbfe3b35da16bde35f58d0577bed3372bdda
+    image: ghcr.io/warp-tech/warpgate:0.32.0@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b
     command: ["--config", "/data/warpgate.yaml", "run", "--enable-admin-token"]
     env_file: [../secrets/warpgate.env]          # WARPGATE_ADMIN_TOKEN, read by the agent through token_file too
     ports:

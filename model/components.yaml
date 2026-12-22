@@ -90,8 +90,8 @@ components:
     role: Protocol bastion for SSH, RDP, VNC, databases, Kubernetes and HTTPS targets; records every session.
     tier: edge
     image: ghcr.io/warp-tech/warpgate
-    version: "0.30.4"
-    digest: sha256:c81537790bd316686ba5eb89f674cbfe3b35da16bde35f58d0577bed3372bdda
+    version: "0.32.0"               # 0.32.0 (2026-12-08): caps on unauthenticated connections (GHSA-crrq-jm9w-rv67), bounded VNC input (GHSA-rjg6-g84c-6286), post-quantum policies; 0.31.1 (2026-12-01): SSO match_by subject (#2814), fixes for RDP, SSO logout, SSH key offers, self-service tickets (GHSA-6g78-qqp6-mhcv among them); 0.30.4 before
+    digest: sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b
     licence: Apache-2.0
     zone: appliance
     plane: control
