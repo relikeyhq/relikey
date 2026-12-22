@@ -11,9 +11,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"relikey/agent/internal/bastion"
 )
 
 // TestLiveWarpgateRDP holds a real RDP session through a real Warpgate and does what the agent does when a lease
@@ -137,9 +140,31 @@ func TestLiveWarpgateRDP(t *testing.T) {
 		}
 	}
 
+	// A rolling lease renewed (edge protocol 1.8, extends_grants): the grant's expiry moves to the new window's end,
+	// and the open session and its client go on.
+	cid, sess := hold()
+	if err := b.SetGrantExpiry(ctx, acct.ID, role.ID, time.Now().Add(20*time.Minute)); err != nil {
+		t.Fatalf("extend the grant: %v", err)
+	}
+	time.Sleep(10 * time.Second)
+	if !running(cid) {
+		t.Fatal("the RDP client stopped after the grant's expiry was moved: Warpgate does not extend a grant in place")
+	}
+	if ss, err := b.ActiveSessions(ctx); err != nil {
+		t.Fatalf("active sessions: %v", err)
+	} else if !slices.ContainsFunc(ss, func(s bastion.Session) bool { return s.ID == sess.ID }) {
+		t.Fatal("the RDP session ended after the grant's expiry was moved")
+	}
+	if gs, err := b.Grants(ctx, acct.ID); err != nil {
+		t.Fatalf("grants: %v", err)
+	} else if !slices.ContainsFunc(gs, func(g bastion.Grant) bool {
+		return g.RoleID == role.ID && g.Active && g.Expires != nil && g.Expires.After(time.Now().Add(15*time.Minute))
+	}) {
+		t.Fatalf("the grant's expiry did not move: %+v", gs)
+	}
+
 	// The lease ends, in apply's order: the session is closed, then the role revoked (a session already gone is
 	// not found, which apply ignores).
-	cid, sess := hold()
 	if err := b.CloseSession(ctx, sess.ID); err != nil {
 		t.Fatalf("close: %v", err)
 	}

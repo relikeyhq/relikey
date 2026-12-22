@@ -221,6 +221,8 @@ type Report struct {
 	// Unlocks are this node's grants from phoned unlock codes (edge protocol 1.7), at most kcedge.MaxUnlockGrants; left
 	// out when there are none.
 	Unlocks []kcedge.UnlockGrant `json:"unlocks,omitempty"`
+	// Standby says the node's bundle names another node active (edge protocol 1.9); left out otherwise.
+	Standby bool `json:"standby,omitempty"`
 }
 
 // Activation is the report's activation member: {by, at, statement?}. by is witness, local_witness or break_glass;

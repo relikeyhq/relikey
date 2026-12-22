@@ -193,7 +193,9 @@ func (b Bastion) Harden(ctx context.Context) error {
 // role ends its live sessions (warp-tech/warpgate#2789). Not declared: records_sessions, since recording is a setting
 // in Warpgate's own configuration file that the admin API does not show, so the agent cannot vouch for it;
 // matches_subject, until Warpgate matches single sign-on by subject; second_key and caps_session_hours, which Warpgate
-// does not do itself. The adapter reads and restores the hardening (reads_hardening).
+// does not do itself. The adapter reads and restores the hardening (reads_hardening), and moves a grant's expiry in
+// place without ending its sessions (extends_grants, edge protocol 1.8: a rolling lease's renewal; TestLiveWarpgateRDP
+// holds an RDP session through the move on 0.31.1).
 func (b Bastion) Declare(ctx context.Context) (bastion.Declaration, error) {
 	v, err := b.C.Version(ctx)
 	if err != nil {
@@ -204,7 +206,7 @@ func (b Bastion) Declare(ctx context.Context) (bastion.Declaration, error) {
 		caps = append(caps, "ends_sessions_on_revoke")
 	}
 	slices.Sort(caps)
-	return bastion.Declaration{Product: "warpgate", Version: v, Capabilities: caps, Adapter: []string{"reads_hardening"}}, nil
+	return bastion.Declaration{Product: "warpgate", Version: v, Capabilities: caps, Adapter: []string{"extends_grants", "reads_hardening"}}, nil
 }
 
 // atLeast reports whether a version "major.minor.patch" (a suffix such as -rc.1 ignored) is at least the one given; an
