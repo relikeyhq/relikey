@@ -24,11 +24,12 @@ The edge agent's configuration (`relikey-agent run -config /etc/relikey/agent.js
 | `clerk.pin_sha256` | string | Optional. The sha256 of the desk certificate's public key; with it, any other certificate is refused. |
 | `clerk.proxy` | string | Optional. An http(s) proxy for the outbound connection to the desk. |
 | `bastion` | object | The bastion role (decision 0023): which bastion the agent drives and how it reaches its admin API on the edge's loopback (decision 0008). |
-| `bastion.kind` | string | Required. The bastion's adapter: warpgate (the reference bastion). Any other value is refused. |
-| `bastion.url` | string | Required. https on 127.0.0.1 or [::1], with the admin API path (Warpgate: /@warpgate/admin/api). |
-| `bastion.token_file` | string | Required. A file holding the bastion's admin token, mode 0600. |
-| `bastion.pin_sha256` | string | Required. The sha256 of the bastion's certificate public key (relikey-agent pin). |
-| `bastion.sso_provider` | string | Required. The name of the bastion's single sign-on provider for the core broker (decision 0010). |
+| `bastion.kind` | string | Required. The bastion's adapter: warpgate (the reference bastion, built into the agent) or adapter (a bastion whose adapter runs as its own process and answers relikey-bastion-v1 on adapter_socket, decision 0035). |
+| `bastion.url` | string | Required for warpgate. https on 127.0.0.1 or [::1], with the admin API path (Warpgate: /@warpgate/admin/api). |
+| `bastion.token_file` | string | Required for warpgate. A file holding the bastion's admin token, mode 0600. |
+| `bastion.pin_sha256` | string | Required for warpgate. The sha256 of the bastion's certificate public key (relikey-agent pin). |
+| `bastion.sso_provider` | string | Required for warpgate. The name of the bastion's single sign-on provider for the core broker (decision 0010). For an adapter: the provider's name on that bastion, or empty for a bastion without single sign-on (people then sign in with keys only, and a lease's address is not bound). |
+| `bastion.adapter_socket` | string | Required for adapter. The absolute path of the adapter's Unix socket, in a directory only the agent and the adapter share. |
 | `bastion.governed_roles_file` | string | Optional. A SCIM list of the roles only leases grant (deploy/edge/targets.py writes it from the edge's targets file): an account the agent does not manage holding one is reported in the drift, never changed. Read every tick; absent, unmanaged accounts are not checked (full-stack run 2, finding 8). |
 | `fleet` | object | Optional: ReliKey's fleet service (decision 0026). The agent sends its signed report to url/fleet/v1/report every pull interval; url must be the clerk's own scheme and host (the front's edge-facing name), so the same pinned, hybrid-only client carries it. Absent: no reports. |
 | `fleet.url` | string | Optional. https on the clerk's own host: the fleet service's report route, behind the front (decision 0026). |

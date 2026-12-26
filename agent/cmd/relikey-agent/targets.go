@@ -47,6 +47,10 @@ func targets(args []string) error {
 	if err != nil {
 		return err
 	}
+	if c.Bastion.Kind != "warpgate" {
+		return fmt.Errorf("targets writes Warpgate's roles and targets; bastion.kind is %q: set up that bastion's "+
+			"groups and servers with its own adapter's tools", c.Bastion.Kind)
+	}
 	token, err := readSecret(c.Bastion.TokenFile)
 	if err != nil {
 		return err

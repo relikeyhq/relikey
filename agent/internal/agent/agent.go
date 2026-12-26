@@ -837,6 +837,9 @@ func (a *Agent) reconcile(ctx context.Context) {
 	leases := l.leases
 	desired := apply.FromLive(l.leases, l.visits)
 	desired.Now, desired.Governed = now, l.governed
+	if a.Provider == "" { // a bastion without single sign-on: the lease's key is the way in (decision 0035)
+		desired.AddLeaseKeys(l.leases)
+	}
 	octx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	observed, err := a.observeTick(octx, desired)
 	cancel()
@@ -1150,6 +1153,9 @@ func (a *Agent) Once(ctx context.Context) (apply.Plan, error) {
 	l, now, why := a.live(a.Store.Get())
 	desired := apply.FromLive(l.leases, l.visits)
 	desired.Now, desired.Governed = now, l.governed
+	if a.Provider == "" { // a bastion without single sign-on: the lease's key is the way in (decision 0035)
+		desired.AddLeaseKeys(l.leases)
+	}
 	observed, err := a.observeTick(ctx, desired)
 	if err != nil {
 		return apply.Plan{}, fmt.Errorf("reading the bastion: %w", err)

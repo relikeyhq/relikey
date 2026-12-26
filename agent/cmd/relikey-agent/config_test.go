@@ -53,8 +53,25 @@ func TestOldProductSectionsAreRefusedWithTheRename(t *testing.T) {
 
 func TestAnUnknownBastionKindIsRefused(t *testing.T) {
 	body := config(clerkOK, strings.Replace(bastionOK, `"kind": "warpgate"`, `"kind": "teleport"`, 1))
-	if _, err := loadConfig(write(t, body)); err == nil || !strings.Contains(err.Error(), "has the warpgate adapter only") {
+	if _, err := loadConfig(write(t, body)); err == nil || !strings.Contains(err.Error(), "warpgate (built in) or adapter") {
 		t.Fatalf("an unknown bastion kind was accepted or refused without why: %v", err)
+	}
+}
+
+// A bastion adapter process (decision 0035): only its socket is needed, as an absolute path; Warpgate's URL, token,
+// pin and single sign-on provider are not.
+func TestAnAdapterBastionNeedsOnlyItsSocket(t *testing.T) {
+	c, err := loadConfig(write(t, config(clerkOK, `"bastion": {"kind": "adapter", "adapter_socket": "/run/relikey-bastion/s"}`)))
+	if err != nil || c.Bastion.AdapterSocket != "/run/relikey-bastion/s" {
+		t.Fatalf("an adapter bastion with its socket: %v", err)
+	}
+	for body, want := range map[string]string{
+		`"bastion": {"kind": "adapter"}`:                            "bastion.adapter_socket",
+		`"bastion": {"kind": "adapter", "adapter_socket": "rel/s"}`: "an absolute path",
+	} {
+		if _, err := loadConfig(write(t, config(clerkOK, body))); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", body, err, want)
+		}
 	}
 }
 
