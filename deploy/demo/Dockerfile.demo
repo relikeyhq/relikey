@@ -3,7 +3,7 @@
 # Build from the repository root (its own ignore file lets only the agent module in):
 #   podman build --ignorefile deploy/demo/Dockerfile.demo.dockerignore -f deploy/demo/Dockerfile.demo -t relikey-demo:dev .
 # Run, publishing on the host's loopback only:  docker run --rm -p 127.0.0.1:8080:8080 relikey-demo:dev
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5@sha256:4e7a11d248b16260caa034237b6215aeafa85cb8014fd8617b09f3456fd332ad AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src/agent
