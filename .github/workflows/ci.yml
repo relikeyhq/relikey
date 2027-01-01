@@ -97,15 +97,15 @@ jobs:
           test "$(docker inspect demo --format '{{.State.ExitCode}}')" = 0
 
   agent-mutants:
-    name: Edge agent mutants (shard ${{ matrix.shard }}/4)
-    # main, nightly and on demand: every mutant, in four parallel parts (not for a pull request or the merge queue)
+    name: Edge agent mutants (shard ${{ matrix.shard }}/6)
+    # main, nightly and on demand: every mutant, in six parallel parts (not for a pull request or the merge queue)
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,7 +117,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python agent/build.py mutants --shard ${{ matrix.shard }}/4
+      - run: python agent/build.py mutants --shard ${{ matrix.shard }}/6
 
   leak-gate:
     name: Export leak gate
