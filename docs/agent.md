@@ -398,6 +398,12 @@ KeyClerk 0.22.0 sends the verified e-mail on each lease (KC-10) and a stable `fr
 `ceiling.rego` meanwhile), the LDAP facade and lease credentials, offline levels, evidence, TPM. Not yet run: armv7 on real hardware (qemu-user only so far).
 
 ## Changelog
+- 2026-12-03: edge protocol 1.8 and 1.9 (KeyClerk 0.32.0). A ceiling may carry `rolling` and `bindings`; a lease's
+  `ends` bounds its windows, and a window past it is left out. A lease or visit lease that breaks its person's binding
+  (bastion username, person key fingerprint) is left out. A renewal (the same lease id, a later window) moves the
+  grant's expiry in place; the Warpgate adapter declares `extends_grants`, live-checked on 0.31.1 with an RDP session
+  held through the move. The agent evaluates each bundle with its own enrolment key id: a bundle naming another node
+  active fences this one (no new lease, what it applied runs to its end, `standby` in the report). 8 mutants.
 - 2026-11-06: a rotation that could not finish where the key is kept is refused at start (#134); the edge pod keeps
   the key in a writable directory, `install.py move-keys` for older installs; 4 mutants.
 - 2026-11-03: enrolment-key rotation (#26): the staged next key, the 401 retry and crash-safe promotion, the handover

@@ -141,7 +141,7 @@ func TestTheReportDeclaresTheBastion(t *testing.T) {
 		b := rep.Bastion
 		return b.Product == "warpgate" && b.Version == "0.30.2" &&
 			fmt.Sprint(b.Capabilities) == "[ends_sessions_on_revoke expires_grants injects_credentials]" &&
-			fmt.Sprint(b.Adapter) == "[reads_hardening]"
+			fmt.Sprint(b.Adapter) == "[extends_grants reads_hardening]"
 	})
 }
 

@@ -29,8 +29,12 @@ var (
 	classes     = []string{"low", "elevated", "privileged"}
 	ceilingKeys = []string{"classes", "edge", "format", "key_id", "max_lease_hours", "max_offline_hours", "persons",
 		"ports", "profile", "remote_reach", "roles", "serial", "signed_at", "targets"}
-	hex64   = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	isoTime = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
+	// ceilingOptional are the members a ceiling may carry: unlock (edge protocol 1.7), rolling (1.8), bindings (1.9).
+	ceilingOptional = []string{"unlock", "rolling", "bindings"}
+	hex64           = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	hex32           = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	hex16           = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	isoTime         = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
 )
 
 // Pins are pinned on site, never taken from the desk.
@@ -39,6 +43,9 @@ type Pins struct {
 	BundleKey  string  `json:"bundle_key"`
 	OfficerKey string  `json:"officer_key"`
 	ReleaseKey *string `json:"release_key"`
+	// NodeKey is this node's enrolment key id on a two-node edge (edge protocol 1.9): a bundle naming another node
+	// active fences this one (Applied.Standby). Empty on a single-node edge: nothing is fenced.
+	NodeKey string `json:"node_key,omitempty"`
 }
 
 // State is what the edge keeps between pulls; the caller stores the returned
@@ -62,6 +69,13 @@ type Lease struct {
 	From            string   `json:"from"`
 	Until           string   `json:"until"`
 	MaxSessionHours int64    `json:"max_session_hours"`
+	// PublicKey is the person's relay key and SSHKey the person's SSH key: what the officer's binding of a person key
+	// is computed from (edge protocol 1.9, PersonKeyFingerprint).
+	PublicKey string `json:"public_key,omitempty"`
+	SSHKey    string `json:"ssh_key,omitempty"`
+	// MembershipEnds is a rolling lease's membership end, the wire's ends (edge protocol 1.8): a later bundle may carry
+	// the same lease with a later window up to it. Empty for a lease that does not roll.
+	MembershipEnds string `json:"ends,omitempty"`
 	// Email binds the Warpgate SSO credential (decision 0010); KeyClerk v0.19.0 does
 	// not send it yet, and the agent reports the gap.
 	Email string `json:"email"`
@@ -72,14 +86,16 @@ type Lease struct {
 
 // VisitLease is a visit lease as the bundle carries it.
 type VisitLease struct {
-	LeaseID  string   `json:"lease_id"`
-	Person   string   `json:"person"`
-	Username string   `json:"username"`
-	SSHKey   string   `json:"ssh_key"`
-	Targets  []string `json:"targets"`
-	Role     string   `json:"role"`
-	From     string   `json:"from"`
-	Until    string   `json:"until"`
+	LeaseID  string `json:"lease_id"`
+	Person   string `json:"person"`
+	Username string `json:"username"`
+	SSHKey   string `json:"ssh_key"`
+	// PublicKey is the person's relay key, for the officer's binding (edge protocol 1.9).
+	PublicKey string   `json:"public_key,omitempty"`
+	Targets   []string `json:"targets"`
+	Role      string   `json:"role"`
+	From      string   `json:"from"`
+	Until     string   `json:"until"`
 	// Ends is the signed window's end (a visit lease ends at its own window, decision
 	// 0007). Set by the verifier, never on the wire.
 	Ends time.Time `json:"-"`
@@ -173,6 +189,17 @@ type Applied struct {
 	Ceiling Object `json:"-"`
 	// UnlockLimits is the bundle's unlock_limits (edge protocol 1.7), nil when it carries none.
 	UnlockLimits *UnlockLimits `json:"-"`
+	// Standby is true when the bundle names another node active (edge protocol 1.9): this node takes no new lease;
+	// what it applied runs to its own until, and revocations and ends still apply.
+	Standby bool `json:"standby"`
+	// Active is the bundle's active member, nil when it carries none.
+	Active *ActiveNode `json:"-"`
+}
+
+// ActiveNode is the node the desk records as active on a two-node edge (edge protocol 1.9).
+type ActiveNode struct {
+	NodeKey string `json:"node_key"`
+	Since   string `json:"since"`
 }
 
 // Refusal lists every reason a bundle was refused.
@@ -381,6 +408,12 @@ func open(s Sealed, pins Pins) (*opened, error) {
 	if why := unlockLimitsError(obj); why != "" {
 		return nil, refuse(why)
 	}
+	if why := leaseEndsError(obj); why != "" {
+		return nil, refuse(why)
+	}
+	if why := activeError(obj); why != "" {
+		return nil, refuse(why)
+	}
 	return &opened{b: b, obj: obj, issued: issued, governed: governed}, nil
 }
 
@@ -504,6 +537,7 @@ func VerifyBundle(s Sealed, pins Pins, state State, now time.Time, ceilingPolicy
 	if err != nil {
 		return nil, err
 	}
+	out.fence(pins)
 	ceilingSerial := state.CeilingSerial
 	if doc != nil {
 		ceilingSerial, _ = asInt(doc["serial"])
@@ -537,6 +571,7 @@ func LiveAt(s Sealed, pins Pins, now, nowStart time.Time, ceilingPolicy CeilingP
 	if err != nil {
 		return nil, err
 	}
+	out.fence(pins)
 	out.State = State{Serial: *o.b.Serial, Newest: formatTime(o.issued)}
 	return out, nil
 }
@@ -631,6 +666,9 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 	if v, ok := o.obj["unlock_limits"]; ok {
 		out.UnlockLimits, _ = unlockLimitsOf(v)
 	}
+	if a, ok := o.obj["active"].(Object); ok {
+		out.Active = &ActiveNode{NodeKey: a["node_key"].(string), Since: a["since"].(string)}
+	}
 	for _, x := range *b.Leases {
 		from, err1 := ParseTime(x.From)
 		until, err2 := ParseTime(x.Until)
@@ -652,6 +690,16 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 				out.RefusedByCeiling = append(out.RefusedByCeiling, x.LeaseID)
 				continue
 			}
+		}
+		if x.MembershipEnds != "" { // 1.8: a window never passes its membership's end (the shape was checked in open)
+			if ends, _ := ParseTime(x.MembershipEnds); until.After(ends) {
+				out.RefusedByCeiling = append(out.RefusedByCeiling, x.LeaseID)
+				continue
+			}
+		}
+		if bindingRefusal(doc, x.Person, x.Username, x.PublicKey, x.SSHKey) != "" { // 1.9: the officer's binding
+			out.RefusedByCeiling = append(out.RefusedByCeiling, x.LeaseID)
+			continue
 		}
 		classHorizon, ok := (*b.Horizons)[x.Class]
 		if !ok {
@@ -692,6 +740,10 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 				continue
 			}
 		}
+		if bindingRefusal(doc, x.Person, x.Username, x.PublicKey, x.SSHKey) != "" {
+			out.RefusedByCeiling = append(out.RefusedByCeiling, x.LeaseID)
+			continue
+		}
 		// The offline horizon bounds a visit as it bounds a lease (security review 2026-12): a visit starting past
 		// issued + max_offline_hours is not live from this bundle, and one running past it ends there. Without it a
 		// far-future window in an old bundle went live after every lease of that bundle had passed its horizon.
@@ -705,6 +757,15 @@ func (o *opened) evaluate(doc Object, now, nowStart time.Time, ceilingPolicy Cei
 		}
 	}
 	return out, nil
+}
+
+// fence is edge protocol 1.9's standby: a bundle naming another node active fences this one, which takes no lease or
+// visit lease from it; what it applied runs to its own until.
+func (a *Applied) fence(pins Pins) {
+	if a.Active != nil && pins.NodeKey != "" && a.Active.NodeKey != pins.NodeKey {
+		a.Standby = true
+		a.Leases, a.VisitLeases = []Lease{}, []VisitLease{}
+	}
 }
 
 // checkPolicy: every module is named by {sha256} only, 64 lower-case hex (its bytes
@@ -757,17 +818,15 @@ func CheckCeiling(edgeID, officerHex string, sealed Value, floor int64) ([]strin
 		}
 		return []string{"the ceiling: " + err.Error()}, nil
 	}
-	base := c
-	if _, has := c["unlock"]; has {
-		base = make(Object, len(c))
-		for k, v := range c {
-			if k != "unlock" {
-				base[k] = v
-			}
+	base := make(Object, len(c))
+	for k, v := range c {
+		if !slices.Contains(ceilingOptional, k) {
+			base[k] = v
 		}
 	}
 	if !sameKeys(base, ceilingKeys) {
-		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ") + ", and optionally unlock"}, nil
+		return []string{"a ceiling has exactly " + strings.Join(ceilingKeys, ", ") + ", and optionally " +
+			strings.Join(ceilingOptional, ", ")}, nil
 	}
 	var errs []string
 	if u, has := c["unlock"]; has {
@@ -821,6 +880,16 @@ func CheckCeiling(edgeID, officerHex string, sealed Value, floor int64) ([]strin
 	}
 	if s, isStr := c["signed_at"].(string); !isStr || !isoTime.MatchString(s) {
 		errs = append(errs, "signed_at: a UTC time like 2026-10-23T10:00:00Z")
+	}
+	if r, has := c["rolling"]; has && r != true {
+		errs = append(errs, "rolling: true, or absent")
+	} else if has {
+		if h, ok := asInt(c["max_lease_hours"]); ok && h < 1 {
+			errs = append(errs, "rolling needs max_lease_hours of at least 1: no window fits in 0")
+		}
+	}
+	if b, has := c["bindings"]; has {
+		errs = append(errs, bindingErrors(b, c["persons"])...)
 	}
 	if len(errs) > 0 {
 		return errs, nil

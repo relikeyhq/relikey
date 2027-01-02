@@ -35,9 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ROOT / "deploy" / "secrets"
 CORE = ROOT / "deploy" / "core"
-KEYCLERK_VERSION = "0.31.2"                      # model/components.yaml, id clerk
-KEYCLERK_POLICIES = ("ceiling", "edge", "identity", "second_key", "tree", "view", "visits")   # in v0.31.2
-KEYCLERK_COMMIT = "20456c262a3ff6c8bb8a65e8a2be6f39b0773c82"   # the signed tag v0.31.2 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
+KEYCLERK_VERSION = "0.32.0"                      # model/components.yaml, id clerk
+KEYCLERK_POLICIES = ("ceiling", "edge", "identity", "second_key", "tree", "view", "visits")   # in v0.32.0
+KEYCLERK_COMMIT = "e24a1855c8d9cd2218687f207902584d6f4494a4"   # the signed tag v0.32.0 on github.com/keyclerk/keyclerk gitleaks:allow (a public git object id)
 KEYCLERK_UID = 10001
 HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 

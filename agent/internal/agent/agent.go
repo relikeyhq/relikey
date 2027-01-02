@@ -231,10 +231,12 @@ type Clerk interface {
 // Status is the agent's own account of itself, in status.json for the operator, the
 // canary gate and the soak harness.
 type Status struct {
-	Version        string      `json:"version"`
-	Mode           Mode        `json:"mode"`
-	Edge           string      `json:"edge"`
-	Started        time.Time   `json:"started"`
+	Version string    `json:"version"`
+	Mode    Mode      `json:"mode"`
+	Edge    string    `json:"edge"`
+	Started time.Time `json:"started"`
+	// Standby is true while the stored bundle names another node active (edge protocol 1.9).
+	Standby        bool        `json:"standby,omitempty"`
 	Updated        time.Time   `json:"updated"`
 	Ticks          int64       `json:"ticks"`
 	PullsOK        int64       `json:"pulls_ok"`
@@ -648,15 +650,46 @@ func (a *Agent) live(rec state.Record) (live, time.Time, []string) {
 	if !ok { // no verified time in this boot: nothing starts (a lease that started before ends as usual)
 		start = time.Time{}
 	}
-	applied, err := kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, kcedge.CeilingPolicyGo)
+	applied, err := kcedge.LiveAt(*rec.Bundle, a.nodePins(), now, start, kcedge.CeilingPolicyGo)
 	if err != nil {
 		return live{}, now, append(drift, "the stored bundle no longer verifies: no access ("+err.Error()+")")
+	}
+	a.st.Standby = applied.Standby
+	if applied.Standby {
+		// Fenced (edge protocol 1.9): the desk records another node as active. This node takes no new lease or visit
+		// lease; what it already applied runs to its own until, and revocations and ends still apply.
+		drift = append(drift, "standby: the desk records node "+applied.Active.NodeKey+" as active since "+
+			applied.Active.Since+"; this node takes no new lease, and what it applied runs to its end")
+		if kept, kerr := kcedge.LiveAt(*rec.Bundle, a.Pins, now, start, kcedge.CeilingPolicyGo); kerr == nil {
+			applied.Leases = slices.DeleteFunc(kept.Leases, func(l kcedge.Lease) bool { return !heldLease(rec, l.LeaseID) })
+			applied.VisitLeases = slices.DeleteFunc(kept.VisitLeases, func(v kcedge.VisitLease) bool {
+				return !heldLease(rec, v.LeaseID)
+			})
+		}
 	}
 	for _, id := range applied.RefusedByCeiling {
 		drift = append(drift, "lease "+id+" is outside the edge's ceiling: not applied")
 	}
 	drift = append(drift, kcedge.CeilingNotes(applied.Ceiling)...)
 	return live{applied.Leases, applied.VisitLeases, applied.GovernedRoles}, now, drift
+}
+
+// nodePins are the pins with this node's own enrolment key id, so a bundle naming another node active fences it
+// (edge protocol 1.9). The key id follows a rotation: it is the key the desk knows this node by now.
+func (a *Agent) nodePins() kcedge.Pins {
+	p := a.Pins
+	if a.Clerk != nil {
+		if k := a.Clerk.EnrolmentKey(); len(k) > 0 {
+			p.NodeKey = kcedge.KeyID(hex.EncodeToString(k))
+		}
+	}
+	return p
+}
+
+// heldLease reports whether the bastion was seen holding the lease's assignment: what a fenced node already applied.
+func heldLease(rec state.Record, leaseID string) bool {
+	_, ok := rec.Held[leaseID]
+	return ok
 }
 
 // live is what the stored bundle allows now: leases and visit leases, and the roles the clerk governs here.
@@ -1077,6 +1110,7 @@ func (a *Agent) report(ctx context.Context, rec state.Record) {
 	unlocks := a.unlockReport()
 	rep := keyclerk.Report{AppliedSerial: rec.AppliedSerial, RecordsHead: rec.AppliedHead, Drift: drift,
 		Removals: removals, Bastion: a.declaration(rctx), Activation: a.activation(), Unlocks: unlocks,
+		Standby:     a.st.Standby,
 		Attestation: keyclerk.Attestation{Profile: kcedge.AttestedProfile, AgentVersion: a.Version, Mode: string(a.Mode)}}
 	err := a.Clerk.SendReport(rctx, rep)
 	// The desk refuses a whole report for one grant it cannot take (a granted_at ahead of its clock, when this node's

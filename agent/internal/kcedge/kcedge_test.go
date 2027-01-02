@@ -34,9 +34,25 @@ type conformance struct {
 				Leases        []string       `json:"leases"`
 				VisitLeases   []string       `json:"visit_leases"`
 				State         jsontext.Value `json:"state"`
+				// RefusedByCeiling and Standby: null on a refused bundle.
+				RefusedByCeiling *[]string `json:"refused_by_ceiling"`
+				Standby          *bool     `json:"standby"`
 			} `json:"expected"`
 		} `json:"cases"`
 	} `json:"verifier"`
+	RollingWindow struct {
+		Cases []struct {
+			Name     string  `json:"name"`
+			Hours    int64   `json:"hours"`
+			Now      string  `json:"now"`
+			Start    *string `json:"start"`
+			End      *string `json:"end"`
+			Expected struct {
+				From  string `json:"from"`
+				Until string `json:"until"`
+			} `json:"expected"`
+		} `json:"cases"`
+	} `json:"rolling_window"`
 	CeilingHours struct {
 		Cases []struct {
 			Name     string `json:"name"`
@@ -100,6 +116,15 @@ func TestReferenceVerifierVerdicts(t *testing.T) {
 			var governed *[]string
 			if applied != nil {
 				governed = applied.GovernedRoles
+			}
+			// refused_by_ceiling and standby (edge protocol 1.8, 1.9): a rolled window past its membership's end, a
+			// broken binding, and another node named active.
+			if applied != nil && c.Expected.RefusedByCeiling != nil &&
+				!equalStrings(applied.RefusedByCeiling, *c.Expected.RefusedByCeiling) {
+				t.Fatalf("refused by ceiling %v, want %v", applied.RefusedByCeiling, *c.Expected.RefusedByCeiling)
+			}
+			if applied != nil && c.Expected.Standby != nil && applied.Standby != *c.Expected.Standby {
+				t.Fatalf("standby %v, want %v", applied.Standby, *c.Expected.Standby)
 			}
 			if (governed == nil) != (c.Expected.GovernedRoles == nil) ||
 				(governed != nil && !equalStrings(*governed, *c.Expected.GovernedRoles)) {

@@ -1352,6 +1352,111 @@
      "key_id": "6a3803d5f059902a",
      "signature": "32a3b87210365767d9c772561a87f5fc248db067d87c24bd15a99c17ad8921881de99c4f07d857b4c1982b0fd956c973928af5d7a779741a33a1b50cde4bf206"
     }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": true
+    },
+    "floor": 0,
+    "name": "rolling leases (1.8)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwicm9sbGluZyI6dHJ1ZSwic2VyaWFsIjoyLCJzaWduZWRfYXQiOiIyMDI2LTEwLTIzVDEwOjAwOjAwWiIsInRhcmdldHMiOlsicGxjLXNzaCJdfQ==",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "69bb33eac0f494204cdce165f83bc1db2b25a39b0efc349b52c8693055e7fff5d011887a03b4a683b4a6938df913cdd8448f7d50b1a036b7c38d118c72eac70b"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "rolling false: true or absent (1.8)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6NzIwLCJtYXhfb2ZmbGluZV9ob3VycyI6MTIsInBlcnNvbnMiOlsiaWRwOjdjMWYtYW5uIl0sInBvcnRzIjpbMjJdLCJwcm9maWxlIjoiYXNzdXJlZCIsInJlbW90ZV9yZWFjaCI6Im9mZiIsInJvbGVzIjpbXSwicm9sbGluZyI6ZmFsc2UsInNlcmlhbCI6Miwic2lnbmVkX2F0IjoiMjAyNi0xMC0yM1QxMDowMDowMFoiLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "6dcf7527afef97bc7e386416c35f00546a88f4b65d98f5c3ac6adb4d89be9eb98a8174c3f724788c99b0a6a724e9e619b8700738bf94c36683e7525c5d7e7e05"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "rolling with no window (1.8)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJjbGFzc2VzIjpbImxvdyJdLCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1jZWlsaW5nLXYyIiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsIm1heF9sZWFzZV9ob3VycyI6MCwibWF4X29mZmxpbmVfaG91cnMiOjEyLCJwZXJzb25zIjpbImlkcDo3YzFmLWFubiJdLCJwb3J0cyI6WzIyXSwicHJvZmlsZSI6ImFzc3VyZWQiLCJyZW1vdGVfcmVhY2giOiJvZmYiLCJyb2xlcyI6W10sInJvbGxpbmciOnRydWUsInNlcmlhbCI6Miwic2lnbmVkX2F0IjoiMjAyNi0xMC0yM1QxMDowMDowMFoiLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "0a33651e6e7fd9c5f892d97729882c2a76600869f1cc6332538e930e1621290d8c12650c8f8973290fce6179e7de90c81dab09e0d8a057529234725f43051f06"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": true
+    },
+    "floor": 0,
+    "name": "bindings of a username and a key (1.9)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJiaW5kaW5ncyI6eyJpZHA6N2MxZi1hbm4iOnsia2V5cyI6WyIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiJdLCJ1c2VybmFtZSI6ImFubiJ9fSwiY2xhc3NlcyI6WyJsb3ciXSwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2UtY2VpbGluZy12MiIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJtYXhfbGVhc2VfaG91cnMiOjcyMCwibWF4X29mZmxpbmVfaG91cnMiOjEyLCJwZXJzb25zIjpbImlkcDo3YzFmLWFubiJdLCJwb3J0cyI6WzIyXSwicHJvZmlsZSI6ImFzc3VyZWQiLCJyZW1vdGVfcmVhY2giOiJvZmYiLCJyb2xlcyI6W10sInNlcmlhbCI6Miwic2lnbmVkX2F0IjoiMjAyNi0xMC0yM1QxMDowMDowMFoiLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "f41d22c88c387ec4567d1abb122d62336c21038e7e24291fcd389a4800c67966e0ad7dfe73e59de8c15bcdb4f0c89e602f2016c15c0908094c4c2943641d6402"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "a binding for someone the ceiling does not name (1.9)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJiaW5kaW5ncyI6eyJpZHA6bm9ib2R5Ijp7InVzZXJuYW1lIjoieCJ9fSwiY2xhc3NlcyI6WyJsb3ciXSwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2UtY2VpbGluZy12MiIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJtYXhfbGVhc2VfaG91cnMiOjcyMCwibWF4X29mZmxpbmVfaG91cnMiOjEyLCJwZXJzb25zIjpbImlkcDo3YzFmLWFubiJdLCJwb3J0cyI6WzIyXSwicHJvZmlsZSI6ImFzc3VyZWQiLCJyZW1vdGVfcmVhY2giOiJvZmYiLCJyb2xlcyI6W10sInNlcmlhbCI6Miwic2lnbmVkX2F0IjoiMjAyNi0xMC0yM1QxMDowMDowMFoiLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "c1a106676bc0e3f80f3636889872abae860c7b00d866b2891c86ddc59b876f65b10bb0f8671ea8bc5e4862659b1ab7423dfda70ecc80241df0508b3a0100940d"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "a binding of an e-mail address (1.9)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJiaW5kaW5ncyI6eyJpZHA6N2MxZi1hbm4iOnsiZW1haWwiOiJhbm4ifX0sImNsYXNzZXMiOlsibG93Il0sImVkZ2UiOiJlZGdlLWEiLCJmb3JtYXQiOiJrYy1lZGdlLWNlaWxpbmctdjIiLCJrZXlfaWQiOiI2YTM4MDNkNWYwNTk5MDJhIiwibWF4X2xlYXNlX2hvdXJzIjo3MjAsIm1heF9vZmZsaW5lX2hvdXJzIjoxMiwicGVyc29ucyI6WyJpZHA6N2MxZi1hbm4iXSwicG9ydHMiOlsyMl0sInByb2ZpbGUiOiJhc3N1cmVkIiwicmVtb3RlX3JlYWNoIjoib2ZmIiwicm9sZXMiOltdLCJzZXJpYWwiOjIsInNpZ25lZF9hdCI6IjIwMjYtMTAtMjNUMTA6MDA6MDBaIiwidGFyZ2V0cyI6WyJwbGMtc3NoIl19",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "ed7640f14aca7915c6afa30c5398d2ad7329b7073d344a54def3861a20aed4e76c43befff4b7761465046f26a71c6da61eba75514c76997c1e6b7bcfd1d2d406"
+    }
+   },
+   {
+    "edge": "edge-a",
+    "expected": {
+     "ok": false
+    },
+    "floor": 0,
+    "name": "a binding key that is not a fingerprint (1.9)",
+    "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "sealed": {
+     "bytes": "eyJiaW5kaW5ncyI6eyJpZHA6N2MxZi1hbm4iOnsia2V5cyI6WyJTSEEyNTY6YWJjIl19fSwiY2xhc3NlcyI6WyJsb3ciXSwiZWRnZSI6ImVkZ2UtYSIsImZvcm1hdCI6ImtjLWVkZ2UtY2VpbGluZy12MiIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJtYXhfbGVhc2VfaG91cnMiOjcyMCwibWF4X29mZmxpbmVfaG91cnMiOjEyLCJwZXJzb25zIjpbImlkcDo3YzFmLWFubiJdLCJwb3J0cyI6WzIyXSwicHJvZmlsZSI6ImFzc3VyZWQiLCJyZW1vdGVfcmVhY2giOiJvZmYiLCJyb2xlcyI6W10sInNlcmlhbCI6Miwic2lnbmVkX2F0IjoiMjAyNi0xMC0yM1QxMDowMDowMFoiLCJ0YXJnZXRzIjpbInBsYy1zc2giXX0=",
+     "key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "key_id": "6a3803d5f059902a",
+     "signature": "a286adfe2e5d6a476cadf782629584f4f13aedfc2a633dcc2abeaf4700f90088798aecf8c0da42042178436b7d1a9b9cc4440d21cb3ee402e43f0acbd8396109"
+    }
    }
   ],
   "note": "check_ceiling(edge, officer_key, sealed, floor)"
@@ -2797,6 +2902,88 @@
   ],
   "note": "kc-edge-request-v2 (section 3): message is the bytes the edge signs, base64; ok is the desk's check of the header against the request as received (method, path with its query, body), the pinned key and the moment now (unix seconds); the query is signed exactly as sent"
  },
+ "rolling_window": {
+  "cases": [
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T00:00:00Z",
+     "until": "2026-12-02T00:00:00Z"
+    },
+    "hours": 24,
+    "name": "a day's window, mid-step",
+    "now": "2026-12-01T09:17:23Z",
+    "start": null
+   },
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T00:00:00Z",
+     "until": "2026-12-02T00:00:00Z"
+    },
+    "hours": 24,
+    "name": "the same step, fifty minutes on",
+    "now": "2026-12-01T10:07:23Z",
+    "start": null
+   },
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T00:00:00Z",
+     "until": "2026-12-02T00:00:00Z"
+    },
+    "hours": 24,
+    "name": "just before the tick, inside the skew",
+    "now": "2026-12-01T12:04:59Z",
+    "start": null
+   },
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T12:00:00Z",
+     "until": "2026-12-02T12:00:00Z"
+    },
+    "hours": 24,
+    "name": "at the tick plus the skew",
+    "now": "2026-12-01T12:05:00Z",
+    "start": null
+   },
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T09:00:00Z",
+     "until": "2026-12-01T10:00:00Z"
+    },
+    "hours": 1,
+    "name": "an hour's window",
+    "now": "2026-12-01T09:17:23Z",
+    "start": null
+   },
+   {
+    "end": null,
+    "expected": {
+     "from": "2026-12-01T09:10:00Z",
+     "until": "2026-12-01T17:10:00Z"
+    },
+    "hours": 8,
+    "name": "a membership started inside the step",
+    "now": "2026-12-01T09:17:23Z",
+    "start": "2026-12-01T09:10:00Z"
+   },
+   {
+    "end": "2026-12-01T11:00:00Z",
+    "expected": {
+     "from": "2026-12-01T08:00:00Z",
+     "until": "2026-12-01T11:00:00Z"
+    },
+    "hours": 8,
+    "name": "a membership ending inside the window",
+    "now": "2026-12-01T09:17:23Z",
+    "start": null
+   }
+  ],
+  "note": "edge protocol 1.8 (#53): roll_window(hours, now, start, end): step = hours * 3600 // 2 seconds; tick = the latest multiple of step since the epoch at or before now - 300 s; from = max(start, tick), until = min(from + hours, end); start and end null when absent. The same window for every cut between two ticks"
+ },
  "site": {
   "cases": [
    {
@@ -4087,6 +4274,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4118,6 +4307,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4145,6 +4336,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4172,6 +4365,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4199,6 +4394,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4226,6 +4423,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4253,6 +4452,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4281,6 +4482,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4312,6 +4515,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4339,6 +4544,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4366,6 +4573,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4393,6 +4602,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4420,6 +4631,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4447,6 +4660,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4474,6 +4689,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4501,6 +4718,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4528,6 +4747,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4555,6 +4776,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4584,6 +4807,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4615,6 +4840,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4642,6 +4869,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4669,6 +4898,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4711,6 +4942,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4742,6 +4975,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4769,6 +5004,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4796,6 +5033,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4823,6 +5062,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4852,6 +5093,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4883,6 +5126,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4910,6 +5155,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4937,6 +5184,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -4962,8 +5211,314 @@
     "expected": {
      "dropped": [],
      "governed_roles": null,
+     "leases": [
+      "L-1"
+     ],
+     "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a rolled window inside its membership's end (1.8)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImVuZHMiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTEwLTI0VDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "3fda4d14252c819dd60a0f78827d8a00ae677ced85aa79b9085ae0e707561ba17e594cdd44a27f1a5761e63787fedfee6c27809ac39c6e82453d60a435263308"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
      "leases": [],
      "ok": true,
+     "refused_by_ceiling": [
+      "L-1"
+     ],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a rolled window past its membership's end (1.8)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImVuZHMiOiIyMDI2LTEwLTI0VDEwOjAwOjAwWiIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTEwLTI0VDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "fd3ad90a0ddfe06ef0871353f55885daf5fdf99e6959c2767494389bb4236254db87a112bef355071eb377a60f642507f771e5e74c0a43d3f9819435ba659402"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": null,
+     "governed_roles": null,
+     "leases": [],
+     "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
+     "state": null,
+     "visit_leases": []
+    },
+    "name": "a malformed ends (1.8)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImVuZHMiOiJsYXRlciIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "fcec9e5a6101db4e6ab19c25524adac0203016a25d2d8a99184f0c6c2846ca47c8cb828d9a7812dc03f346e93fea848c03b39f85d7cc040516debc063e4aa70f"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [
+      "L-1"
+     ],
+     "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a lease with the username the officer bound (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKaWFXNWthVzVuY3lJNmV5SnBaSEE2TjJNeFppMWhibTRpT25zaWRYTmxjbTVoYldVaU9pSmhibTRpZlgwc0ltTnNZWE56WlhNaU9sc2liRzkzSWl3aVpXeGxkbUYwWldRaUxDSndjbWwyYVd4bFoyVmtJbDBzSW1Wa1oyVWlPaUpsWkdkbExXRWlMQ0ptYjNKdFlYUWlPaUpyWXkxbFpHZGxMV05sYVd4cGJtY3RkaklpTENKclpYbGZhV1FpT2lJMllUTTRNRE5rTldZd05UazVNREpoSWl3aWJXRjRYMnhsWVhObFgyaHZkWEp6SWpvM01qQXNJbTFoZUY5dlptWnNhVzVsWDJodmRYSnpJam94TWl3aWNHVnljMjl1Y3lJNld5SnBaSEE2TjJNeFppMWhibTRpWFN3aWNHOXlkSE1pT2xzeU1sMHNJbkJ5YjJacGJHVWlPaUpoYzNOMWNtVmtJaXdpY21WdGIzUmxYM0psWVdOb0lqb2liMlptSWl3aWNtOXNaWE1pT2x0ZExDSnpaWEpwWVd3aU9qSXNJbk5wWjI1bFpGOWhkQ0k2SWpJd01qWXRNVEF0TWpOVU1UQTZNREE2TURCYUlpd2lkR0Z5WjJWMGN5STZXeUp3YkdNdGMzTm9JbDE5Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiIzYmQxMmFkYzVlYWIxM2NlYTMxNmViYTVlMThjMjk2MDExMjkyYTQ0Y2NmZDM1Mzc4ZDI4MzVmMDNiY2M3NjA4NWIzMWY2ZTIyZDE5ZTgyODE3MzBjNGEwNzI2Yzc4NTUwZjFjMGRlNDk5NDNmNWU0ZTExMGExMzBlYTA3M2IwZiJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "13ba0161f3f30351a407fafc784692c73b57f563237491015a348181b425d19c3f6cb48466ca793557036fe9b4ca9083bc0a3784a37eac416ef9b627e96d6c04"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [],
+     "ok": true,
+     "refused_by_ceiling": [
+      "L-1"
+     ],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a lease with another username than the officer bound (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKaWFXNWthVzVuY3lJNmV5SnBaSEE2TjJNeFppMWhibTRpT25zaWRYTmxjbTVoYldVaU9pSnRZV3hzYjNKNUluMTlMQ0pqYkdGemMyVnpJanBiSW14dmR5SXNJbVZzWlhaaGRHVmtJaXdpY0hKcGRtbHNaV2RsWkNKZExDSmxaR2RsSWpvaVpXUm5aUzFoSWl3aVptOXliV0YwSWpvaWEyTXRaV1JuWlMxalpXbHNhVzVuTFhZeUlpd2lhMlY1WDJsa0lqb2lObUV6T0RBelpEVm1NRFU1T1RBeVlTSXNJbTFoZUY5c1pXRnpaVjlvYjNWeWN5STZOekl3TENKdFlYaGZiMlptYkdsdVpWOW9iM1Z5Y3lJNk1USXNJbkJsY25OdmJuTWlPbHNpYVdSd09qZGpNV1l0WVc1dUlsMHNJbkJ2Y25SeklqcGJNakpkTENKd2NtOW1hV3hsSWpvaVlYTnpkWEpsWkNJc0luSmxiVzkwWlY5eVpXRmphQ0k2SW05bVppSXNJbkp2YkdWeklqcGJYU3dpYzJWeWFXRnNJam95TENKemFXZHVaV1JmWVhRaU9pSXlNREkyTFRFd0xUSXpWREV3T2pBd09qQXdXaUlzSW5SaGNtZGxkSE1pT2xzaWNHeGpMWE56YUNKZGZRPT0iLCJrZXkiOiI4MTM5NzcwZWE4N2QxNzVmNTZhMzU0NjZjMzRjN2VjY2NiOGQ4YTkxYjRlZTM3YTI1ZGY2MGY1YjhmYzliMzk0Iiwia2V5X2lkIjoiNmEzODAzZDVmMDU5OTAyYSIsInNpZ25hdHVyZSI6IjBhZTA2NzgxODAxNmM1ZDVmMDc3Y2Q3ZjY5MjljZmQyMjAxYzM4ODNlZWQ0ZjZlZGE3ZDNjYTE2MDhhYzcwNzE2YmMyODk3NDZkZjUxMTNmOGI0MTQxMmFkMzEyMjdmZmY0N2NlMjEwYmU5NDM5MTRhMjAzOTJlNGIwYWE0OTA1In0sImVkZ2UiOiJlZGdlLWEiLCJmb3JtYXQiOiJrYy1lZGdlLWJ1bmRsZS12MyIsImhvcml6b25zIjp7ImVsZXZhdGVkIjoyNCwibG93IjoxNjgsInByaXZpbGVnZWQiOjF9LCJpc3N1ZWQiOiIyMDI2LTEwLTIzVDEyOjAwOjAwWiIsImtleV9pZCI6IjM0NzUwZjk4YmQ1OWZjZmMiLCJsZWFzZXMiOlt7ImNsYXNzIjoibG93IiwiZnJvbSI6IjIwMjYtMTAtMjNUMTE6MDA6MDBaIiwibGVhc2VfaWQiOiJMLTEiLCJwZXJzb24iOiJpZHA6N2MxZi1hbm4iLCJyb2xlIjoib3BlcmF0b3IiLCJyb2xlcyI6W10sInRhcmdldCI6InBsYy1zc2giLCJ1bnRpbCI6IjIwMjYtMTEtMjNUMTE6MDA6MDBaIiwidXNlcm5hbWUiOiJhbm4ifV0sInBvbGljeSI6eyJlbnRyeXBvaW50cyI6W10sIm1vZHVsZXMiOnt9LCJyZWxlYXNlIjpudWxsfSwicmV2b2tlZCI6W10sInNlcmlhbCI6NywidmlzaXRfbGVhc2VzIjpbXX0=",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "b6039080d1050fe883391f5fbf629ea1a96910cd4db5a50c566d1e8ad22c0e593dfb32aaa53d6c45e39fe07471be60abce14ae0be922b9182574aa68f8415201"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [],
+     "ok": true,
+     "refused_by_ceiling": [
+      "L-1"
+     ],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "a lease whose person key the officer did not bind (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKaWFXNWthVzVuY3lJNmV5SnBaSEE2TjJNeFppMWhibTRpT25zaWEyVjVjeUk2V3lJd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNQ0pkZlgwc0ltTnNZWE56WlhNaU9sc2liRzkzSWl3aVpXeGxkbUYwWldRaUxDSndjbWwyYVd4bFoyVmtJbDBzSW1Wa1oyVWlPaUpsWkdkbExXRWlMQ0ptYjNKdFlYUWlPaUpyWXkxbFpHZGxMV05sYVd4cGJtY3RkaklpTENKclpYbGZhV1FpT2lJMllUTTRNRE5rTldZd05UazVNREpoSWl3aWJXRjRYMnhsWVhObFgyaHZkWEp6SWpvM01qQXNJbTFoZUY5dlptWnNhVzVsWDJodmRYSnpJam94TWl3aWNHVnljMjl1Y3lJNld5SnBaSEE2TjJNeFppMWhibTRpWFN3aWNHOXlkSE1pT2xzeU1sMHNJbkJ5YjJacGJHVWlPaUpoYzNOMWNtVmtJaXdpY21WdGIzUmxYM0psWVdOb0lqb2liMlptSWl3aWNtOXNaWE1pT2x0ZExDSnpaWEpwWVd3aU9qSXNJbk5wWjI1bFpGOWhkQ0k2SWpJd01qWXRNVEF0TWpOVU1UQTZNREE2TURCYUlpd2lkR0Z5WjJWMGN5STZXeUp3YkdNdGMzTm9JbDE5Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI4ZjY4ZmFlY2JmN2EwN2NkMmNiYTBiMjZiMGQzNmRmYTc4ZGMyYTMzMmJmYTYwNDZjNDY0MmUyNThhMzUxNjdjYzEzNmIxOGUxNmI1Y2Y5ZGMzNzBjZjA1YzViZTFlYjhiOGNiN2VmMmJiZTg1MTEzOWMxOGJkNWI4NjJhNzcwYyJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "09baa7842034992d337c15e9edba06b3bcea1106ae3b1a8d3d78a3f5a4a7226c16675eb820d079e78cc036e4c6d4a0a3ee526091279e95450cccea491e028809"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [
+      "L-1"
+     ],
+     "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "this node named active (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "node_key": "a1a1a1a1a1a1a1a1",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJhY3RpdmUiOnsibm9kZV9rZXkiOiJhMWExYTFhMWExYTFhMWExIiwic2luY2UiOiIyMDI2LTEwLTIzVDExOjMwOjAwWiJ9LCJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "e64dde2f06bf1f35c595764dc17afad591c48b5e80f6628490bcb4b0e1a3b1c5666ce70bead9122d9379e649ed02de99e24f4cb2da5081724dd207b7dd40ed00"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [],
+     "ok": true,
+     "refused_by_ceiling": [],
+     "standby": true,
+     "state": {
+      "ceiling_serial": 2,
+      "newest": "2026-10-23T12:00:00Z",
+      "serial": 7
+     },
+     "visit_leases": []
+    },
+    "name": "another node named active: this one takes no lease (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "node_key": "a1a1a1a1a1a1a1a1",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJhY3RpdmUiOnsibm9kZV9rZXkiOiJiMmIyYjJiMmIyYjJiMmIyIiwic2luY2UiOiIyMDI2LTEwLTIzVDExOjMwOjAwWiJ9LCJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "6cd74ace7778c384ecddc252977c8695722b3e6d9fd07399ee3fdc29e68d80824cd22da95788a50e640fed2a710113e93b392b5efa027f4407e6a99a545c7306"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": null,
+     "governed_roles": null,
+     "leases": [],
+     "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
+     "state": null,
+     "visit_leases": []
+    },
+    "name": "a malformed active (1.9)",
+    "now": "2026-10-23T13:00:00Z",
+    "pins": {
+     "bundle_key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "edge": "edge-a",
+     "node_key": "a1a1a1a1a1a1a1a1",
+     "officer_key": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+     "release_key": null
+    },
+    "sealed": {
+     "bytes": "eyJhY3RpdmUiOnsibm9kZV9rZXkiOiJhMSJ9LCJjZWlsaW5nIjp7ImJ5dGVzIjoiZXlKamJHRnpjMlZ6SWpwYklteHZkeUlzSW1Wc1pYWmhkR1ZrSWl3aWNISnBkbWxzWldkbFpDSmRMQ0psWkdkbElqb2laV1JuWlMxaElpd2labTl5YldGMElqb2lhMk10WldSblpTMWpaV2xzYVc1bkxYWXlJaXdpYTJWNVgybGtJam9pTm1Fek9EQXpaRFZtTURVNU9UQXlZU0lzSW0xaGVGOXNaV0Z6WlY5b2IzVnljeUk2TnpJd0xDSnRZWGhmYjJabWJHbHVaVjlvYjNWeWN5STZNVElzSW5CbGNuTnZibk1pT2xzaWFXUndPamRqTVdZdFlXNXVJbDBzSW5CdmNuUnpJanBiTWpKZExDSndjbTltYVd4bElqb2lZWE56ZFhKbFpDSXNJbkpsYlc5MFpWOXlaV0ZqYUNJNkltOW1aaUlzSW5KdmJHVnpJanBiWFN3aWMyVnlhV0ZzSWpveUxDSnphV2R1WldSZllYUWlPaUl5TURJMkxURXdMVEl6VkRFd09qQXdPakF3V2lJc0luUmhjbWRsZEhNaU9sc2ljR3hqTFhOemFDSmRmUT09Iiwia2V5IjoiODEzOTc3MGVhODdkMTc1ZjU2YTM1NDY2YzM0YzdlY2NjYjhkOGE5MWI0ZWUzN2EyNWRmNjBmNWI4ZmM5YjM5NCIsImtleV9pZCI6IjZhMzgwM2Q1ZjA1OTkwMmEiLCJzaWduYXR1cmUiOiI2OTk5ZmUwOWMzMzJhZTI0MGU2MWUwZjQzMjExOTUxMmNlNGM4Y2Q0ODQ0N2JhYzc4YzEzOTU4YTI3M2Q2ODA4NDEwYzcyYmY2MjRhMWY0NGRjMmVjOWJhNzNkYzk5MzY2ZDcwMzI4NDk1NjRkMjA2Yzk0Mjk4MDJkZTRmM2QwYSJ9LCJlZGdlIjoiZWRnZS1hIiwiZm9ybWF0Ijoia2MtZWRnZS1idW5kbGUtdjMiLCJob3Jpem9ucyI6eyJlbGV2YXRlZCI6MjQsImxvdyI6MTY4LCJwcml2aWxlZ2VkIjoxfSwiaXNzdWVkIjoiMjAyNi0xMC0yM1QxMjowMDowMFoiLCJrZXlfaWQiOiIzNDc1MGY5OGJkNTlmY2ZjIiwibGVhc2VzIjpbeyJjbGFzcyI6ImxvdyIsImZyb20iOiIyMDI2LTEwLTIzVDExOjAwOjAwWiIsImxlYXNlX2lkIjoiTC0xIiwicGVyc29uIjoiaWRwOjdjMWYtYW5uIiwicm9sZSI6Im9wZXJhdG9yIiwicm9sZXMiOltdLCJ0YXJnZXQiOiJwbGMtc3NoIiwidW50aWwiOiIyMDI2LTExLTIzVDExOjAwOjAwWiIsInVzZXJuYW1lIjoiYW5uIn1dLCJwb2xpY3kiOnsiZW50cnlwb2ludHMiOltdLCJtb2R1bGVzIjp7fSwicmVsZWFzZSI6bnVsbH0sInJldm9rZWQiOltdLCJzZXJpYWwiOjcsInZpc2l0X2xlYXNlcyI6W119",
+     "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "key_id": "34750f98bd59fcfc",
+     "signature": "8a798ff00327ec9d505f1a87b8438f97c2dcf96bbe550bc80bbd13fd0938377fb20a8c13add16d447c5e4bb60c41e4123aefd19bb17c9d6e11e09f854e3d3704"
+    },
+    "state": {
+     "serial": 6
+    }
+   },
+   {
+    "expected": {
+     "dropped": [],
+     "governed_roles": null,
+     "leases": [],
+     "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -4997,6 +5552,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5030,6 +5587,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5065,6 +5624,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5096,6 +5657,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5124,6 +5687,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5152,6 +5717,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5182,6 +5749,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:04:00Z",
@@ -5214,6 +5783,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5241,6 +5812,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5268,6 +5841,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5295,6 +5870,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5322,6 +5899,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5349,6 +5928,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5376,6 +5957,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5403,6 +5986,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5430,6 +6015,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5457,6 +6044,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5484,6 +6073,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5513,6 +6104,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5545,6 +6138,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5573,6 +6168,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5604,6 +6201,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5631,6 +6230,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5658,6 +6259,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5689,6 +6292,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5722,6 +6327,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5753,6 +6360,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5780,6 +6389,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5807,6 +6418,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5834,6 +6447,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5861,6 +6476,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5888,6 +6505,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5918,6 +6537,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -5950,6 +6571,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -5977,6 +6600,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6006,6 +6631,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6037,6 +6664,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6067,6 +6696,8 @@
       "L-2"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6100,6 +6731,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6131,6 +6764,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6159,6 +6794,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6186,6 +6823,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6213,6 +6852,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6245,6 +6886,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6278,6 +6921,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6311,6 +6956,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6346,6 +6993,8 @@
       "L-1"
      ],
      "ok": true,
+     "refused_by_ceiling": [],
+     "standby": false,
      "state": {
       "ceiling_serial": 2,
       "newest": "2026-10-23T12:00:00Z",
@@ -6377,6 +7026,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6404,6 +7055,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6431,6 +7084,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6458,6 +7113,8 @@
      "governed_roles": null,
      "leases": [],
      "ok": false,
+     "refused_by_ceiling": null,
+     "standby": null,
      "state": null,
      "visit_leases": []
     },
@@ -6480,6 +7137,6 @@
     }
    }
   ],
-  "note": "verify_bundle(sealed, pins, state, now); ok means no errors; leases and visit_leases are the live ids; state is what the edge stores after a bundle it accepts; governed_roles is the displayName list of an accepted bundle's governed_roles, null when the bundle has none; dropped is an accepted bundle's dropped member as carried (edge protocol 1.6), an empty list when it has none"
+  "note": "verify_bundle(sealed, pins, state, now); ok means no errors; leases and visit_leases are the live ids; state is what the edge stores after a bundle it accepts; governed_roles is the displayName list of an accepted bundle's governed_roles, null when the bundle has none; dropped is an accepted bundle's dropped member as carried (edge protocol 1.6), an empty list when it has none; refused_by_ceiling the lease ids the ceiling refused; standby (edge protocol 1.9) true when the bundle names another node of the edge active (pins.node_key is this node's enrolment key id), so no lease applies"
  }
 }
