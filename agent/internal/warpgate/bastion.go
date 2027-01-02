@@ -4,6 +4,8 @@ package warpgate
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,6 +23,7 @@ type Bastion struct{ C *Client }
 
 var _ bastion.Admin = Bastion{}
 var _ bastion.Declarer = Bastion{}
+var _ bastion.LeaseCredentials = Bastion{}
 
 // nf maps Warpgate's 404 to the role's not-found, keeping Warpgate's message.
 func nf(err error) error {
@@ -110,6 +113,31 @@ func (b Bastion) Identities(ctx context.Context, accountID string) ([]bastion.Id
 
 func (b Bastion) AddIdentity(ctx context.Context, accountID, provider, email string) error {
 	return nf(b.C.AddSSOCredential(ctx, accountID, provider, email))
+}
+
+// MintLeasePassword adds a random password to the account and makes it the credential the account presents for the
+// named protocols (decision 0037: a lease credential for RDP and web). It returns the credential, which the agent
+// records as its own and removes at the lease's end, and the password, which only the person receives.
+func (b Bastion) MintLeasePassword(ctx context.Context, accountID string, protocols []string) (bastion.Credential, string, error) {
+	raw := make([]byte, 24) // 192 bits
+	if _, err := rand.Read(raw); err != nil {
+		return bastion.Credential{}, "", err
+	}
+	pw := base64.RawURLEncoding.EncodeToString(raw)
+	c, err := b.C.AddPasswordCredential(ctx, accountID, pw)
+	if err != nil {
+		return bastion.Credential{}, "", nf(err)
+	}
+	cred := bastion.Credential{ID: c.ID, Kind: "passwords"}
+	policy := map[string][]string{}
+	for _, p := range protocols {
+		policy[p] = []string{"Password"}
+	}
+	if err := b.C.SetCredentialPolicy(ctx, accountID, policy); err != nil {
+		_ = b.C.DeleteOtherCredential(ctx, accountID, cred.Kind, cred.ID) // never leave a password without its policy
+		return bastion.Credential{}, "", nf(err)
+	}
+	return cred, pw, nil
 }
 
 func (b Bastion) RemoveIdentity(ctx context.Context, accountID, id string) error {
