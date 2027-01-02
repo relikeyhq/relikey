@@ -2,6 +2,8 @@
 
 - Status: accepted (operator, 2026-10-24, with 0023; red-teamed in the agnostic-contracts review and the behavioural
   conformance run against Teleport and midPoint)
+- Amended by 0035 (2026-12-03): a real second bastion adapter (The Bastion) replaces the stand-ins, and the bastion
+  seam is written as a contract.
 - Date: 2026-10-24
 
 ## Context
