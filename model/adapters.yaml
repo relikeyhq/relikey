@@ -63,6 +63,8 @@ adapters:
     kind: reference
     product: Keycloak
     satisfies: [C-05]
+    candidates: [Microsoft Entra ID]
+    notes: "Decision 0036: the broker contract (model/broker-contract.yaml); Entra ID's binding is a candidate, unverified until a tenant test."
   - id: zot
     role: mirror
     kind: reference

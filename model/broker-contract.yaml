@@ -1,0 +1,176 @@
+# The broker role as a contract (decision 0036): what ReliKey and its clerk need from whoever signs people in.
+# Each requirement names who relies on it. "must" items are the role; "may" items are optional, with the fallback
+# when absent. The keycloak binding is today's (deploy/core/realm.py). Its evidence is "path :: text": tools/check_model.py
+# fails when the file no longer holds the text, so a binding cannot silently disappear. "by" names a binding that is
+# the product's or the clerk's own, with nothing in ReliKey's code to point at. The entra binding is a candidate from
+# Microsoft's documentation, unverified until a tenant test; status gap means the requirement has no Entra binding.
+# Contract C-05 is keyed to this register.
+requirements:
+  - id: B1
+    level: must
+    need: An OpenID provider with discovery (endpoints and jwks_uri read from it), the code flow with PKCE, confidential clients.
+    relied_on_by: edges (Warpgate), desk, fleet page, clerk
+    keycloak:
+      binding: OpenID discovery per realm; PKCE S256 required on every sign-in client.
+      evidence: ['deploy/core/realm.py :: "pkce.code.challenge.method": "S256", "minimum.acr.value": PASSKEY_LEVEL']
+      note: the clerk builds Keycloak's paths today, to move to discovery (KeyClerk's side of the contract)
+    entra: {binding: discovery, code flow with PKCE, confidential app registrations, status: candidate}
+
+  - id: B2
+    level: must
+    need: A client per edge and for the fleet page carrying no roles claim the edge reads (decision 0010 point 2).
+    relied_on_by: agent, edges
+    keycloak:
+      binding: one confidential client per edge, no roles mapper of its own; Warpgate reads no roles claim (deploy/edge/install.py).
+      evidence: ['deploy/core/realm.py :: def edge_client(', 'deploy/edge/install.py :: "role_mappings": {"relikey-no-idp-sends-this": "sso-unused"}']
+      note: Keycloak's default roles scope still puts realm_access in access tokens, which Warpgate does not read; to verify on a token
+    entra: {binding: an app registration per edge without app roles, status: candidate}
+
+  - id: B3
+    level: must
+    need: A person anchor that is immutable per issuer; the clerk maps issuer plus anchor to its own id (KeyClerk 0028).
+    relied_on_by: clerk (change log, sign-in, proofs), agent
+    keycloak:
+      binding: the anchor user attribute, in tokens by its mapper.
+      evidence: ['deploy/core/realm.py :: "claim.name": "anchor"']
+    entra: {binding: "the oid claim; a B2B guest gets a new oid per resource tenant, which holds since one tenant is one issuer", status: candidate}
+
+  - id: B4
+    level: must
+    need: An e-mail people cannot change themselves, and email_verified.
+    relied_on_by: agent (the single sign-on identity key), clerk (invitation redemption, KeyClerk 0042)
+    keycloak:
+      binding: the user profile's e-mail is editable by administrators only.
+      evidence: ['deploy/core/realm.py :: "edit": ["admin"]']
+    entra: {binding: "email as an optional claim; no email_verified in ID tokens (xms_edov instead): every redemption goes to the sponsor's confirmation", status: candidate}
+
+  - id: B5a
+    level: must
+    need: A claim that this sign-in used a phishing-resistant passkey, freshly.
+    relied_on_by: edges, fleet page, approval proofs
+    keycloak:
+      binding: acr level 2 named passkey, matched exactly; the minimum on edge and fleet clients; at most an hour old.
+      evidence: ['deploy/core/realm.py :: "acr.loa.map"', 'deploy/core/realm.py :: "minimum.acr.value": PASSKEY_LEVEL', 'deploy/core/realm.py :: "loa-max-age"']
+    entra: {binding: "amr contains fido (an optional claim, no P1 needed); freshness from prompt=login and auth_time (B6); not acrs alone", status: candidate}
+
+  - id: B5b
+    level: must
+    need: A claim that this sign-in used a second factor.
+    relied_on_by: clerk (invitation acceptance and renewal)
+    keycloak:
+      binding: acr equal to the passkey level (B5a), or amr (RFC 8176).
+      evidence: ['deploy/core/realm.py :: "acr.loa.map"']
+    entra: {binding: "amr: mfa satisfies this one only", status: candidate}
+
+  - id: B6
+    level: must
+    need: A fresh sign-in bound to the clerk's nonce (nonce equal to the change statement's digest, auth_time and iat within max_age, the desk's audience).
+    relied_on_by: clerk (approval proofs, KeyClerk 0006)
+    keycloak:
+      binding: prompt and max_age honoured; nonce and auth_time in the ID token.
+      by: keycloak
+      evidence: ['deploy/core/realm.py :: "loa-max-age"']
+    entra: {binding: "nonce yes; auth_time only as a configured optional claim; the audience is the desk's app registration", status: candidate}
+
+  - id: B7
+    level: must
+    need: Signing keys at a stable JWKS; the clerk archives them so old proofs stay verifiable after rotation.
+    relied_on_by: clerk (broker-keys.json)
+    keycloak:
+      binding: the realm's keys at its JWKS; the clerk keeps the archive.
+      by: keycloak
+    entra: {binding: "Entra rotates on its own schedule; the clerk's archive covers it", status: candidate}
+
+  - id: B8
+    level: must
+    need: No long-lived tokens beyond the session; a bounded session.
+    relied_on_by: everyone (a removed person must not keep access)
+    keycloak:
+      binding: no offline tokens at three places; the SSO session at most 8 hours.
+      evidence: ['deploy/core/realm.py :: def no_offline_tokens(', 'deploy/core/realm.py :: "ssoSessionMaxLifespan": 28800']
+    entra: {binding: "clients do not request offline_access; the session bounded by sign-in frequency; refresh tokens to verify", status: candidate}
+
+  - id: B9
+    level: must
+    need: A person without a passkey cannot use an edge or the fleet page.
+    relied_on_by: edges, fleet
+    keycloak:
+      binding: the first sign-in's password runs at the desk only; a deny branch elsewhere.
+      evidence: ['deploy/core/realm.py :: "deny-access-authenticator"']
+    entra: {binding: "the tenant's passkey registration (Security info, temporary access pass); ReliKey has no say, stated", status: candidate}
+
+  - id: B10
+    level: must
+    need: A roles claim on the desk and API clients only (the exception to B2).
+    relied_on_by: clerk (the desk's viewer role, API client authorisation)
+    keycloak:
+      binding: realm_access and resource_access roles on the desk and API clients.
+      evidence: ['deploy/core/realm.py :: "name": "keyclerk-viewer"', 'deploy/core/realm.py :: "claim.name": "resource_access.${client_id}.roles"']
+    entra: {binding: "app roles in roles: a different claim shape, set in the binding", status: candidate}
+
+  - id: B11
+    level: must
+    need: For machine clients, bearer access tokens from named clients, azp, the token type, and DPoP binding (cnf.jkt, RFC 9449) where a client requires it.
+    relied_on_by: clerk (the SOAR, the edge relay)
+    keycloak:
+      binding: the typ claim, azp and DPoP-bound tokens are Keycloak's own; the clerk checks them.
+      by: keycloak
+    entra: {binding: "no typ claim (the type is in the header); v1 tokens carry appid, not azp; no DPoP-bound tokens for third-party APIs", status: gap}
+
+  - id: B12
+    level: must
+    need: For the desk, sign-out (RP-initiated logout with id_token_hint) and back-channel logout carrying sid.
+    relied_on_by: clerk (desk sessions)
+    keycloak:
+      binding: both, on the desk's client.
+      evidence: ['deploy/core/realm.py :: "backchannel.logout.url"']
+    entra: {binding: "front-channel logout only; no back-channel logout: a desk session ends at its own expiry", status: gap}
+
+  - id: B13
+    level: may
+    need: Federation with vendors' and partners' providers, linked persons only (decision 0018), and the provider that brought the person in a claim.
+    relied_on_by: vendors; clerk (KeyClerk 0042 compares identity_provider)
+    fallback: no vendor sign-in through their own provider; vendors are people of the organisation's own provider
+    keycloak:
+      binding: vendor identity providers, deny unless linked, the person's passkey after.
+      evidence: ['deploy/core/realm.py :: def vendor_link(']
+    entra: {binding: "B2B guests; the home tenant in idp, iss or acct; to verify", status: candidate}
+
+  - id: B14
+    level: may
+    need: A write target for the clerk's memberships.
+    relied_on_by: clerk (governance)
+    fallback: records only; the edges enforce from signed bundles
+    keycloak:
+      binding: SCIM and the admin API, through KeyClerk's connector.
+      by: keyclerk
+    entra: {binding: "none by default; optionally Graph group writes, which need GroupMember.ReadWrite.All granted by the tenant", status: candidate}
+
+  - id: B15
+    level: may
+    need: "Event readers: the anti-rollback high-water mark, who added a member outside the clerk, console grants."
+    relied_on_by: clerk
+    fallback: the high-water mark moves to the clerk's own commit witness
+    keycloak:
+      binding: admin events on; the mark as a signed realm attribute (the clerk's).
+      evidence: ['deploy/core/realm.py :: "adminEventsEnabled": True']
+    entra: {binding: "who-added and grants from Graph audit logs (AuditLog.Read.All, Entra ID P1)", status: candidate}
+
+  - id: B16
+    level: may
+    need: End a person's sessions at once.
+    relied_on_by: clerk (removal)
+    fallback: a session ends at its own bound (B8)
+    keycloak:
+      binding: none yet; logging a user out needs users:manage, which realm.py withholds, until Keycloak's logout-user step (KC-9).
+      status: gap
+    entra: {binding: "revoke sign-in sessions through Graph, needing User.RevokeSessions.All granted by the tenant", status: candidate}
+
+  - id: B17
+    level: must
+    need: The settings B2 to B12 rest on can be read, so a watch reports drift.
+    relied_on_by: the core's broker watch (decision 0032)
+    keycloak:
+      binding: protected_settings, read by the read-only watch every five minutes; realm.py upgrade repairs.
+      evidence: ['deploy/core/realm.py :: def protected_settings(', 'deploy/core/realm.py :: def watch_findings(']
+    entra: {binding: "read-only through Graph", status: candidate}
